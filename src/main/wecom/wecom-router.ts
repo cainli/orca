@@ -9,7 +9,12 @@ import {
   type WecomConversationKey
 } from './wecom-conversation'
 import { WecomPairingCodeBook } from './wecom-pairing-codes'
-import type { WecomEventCallbackBody, WecomMsgCallbackBody } from './wecom-protocol'
+import type {
+  WecomEventCallbackBody,
+  WecomInboundMediaRef,
+  WecomMsgCallbackBody
+} from './wecom-protocol'
+import { wecomMediaRefsOf } from './wecom-protocol'
 
 export { stripBotMention, wecomConversationExternalId }
 
@@ -22,6 +27,8 @@ export type WecomInboundTarget = {
   text: string
   callbackReqId: string
   msgid: string
+  /** Downloadable media riding with the text (image/file/video); the bridge resolves it. */
+  media?: readonly WecomInboundMediaRef[]
 }
 
 export type WecomRouterDeps = {
@@ -76,7 +83,7 @@ async function inConversationOrder(
 }
 
 const UNSUPPORTED_MSGTYPE_NOTICE =
-  'Only text messages are supported for now; images and files are not.'
+  'This message type is not supported yet; send text, an image, or a file.'
 
 export class WecomRouter {
   private readonly deps: WecomRouterDeps
@@ -110,20 +117,22 @@ export class WecomRouter {
     if (!bot) {
       return
     }
-    if (body.msgtype !== 'text') {
-      // Phase 1 is text-only: say so instead of dropping an image or file silently.
+    const isGroup = body.chattype === 'group'
+    const media = wecomMediaRefsOf(body)
+    // A voice message rides its transcript as plain text; nothing else readable means unsupported.
+    const raw = body.msgtype === 'voice' ? (body.voice?.content ?? '') : (body.text?.content ?? '')
+    const text = isGroup ? stripBotMention(raw) : raw.trim()
+    if (body.msgtype !== 'text' && media.length === 0 && text.length === 0) {
+      // Say so instead of dropping a mixed message or an untranscribed voice silently.
       void this.deps.respondText(reqId, UNSUPPORTED_MSGTYPE_NOTICE)
       return
     }
-    const isGroup = body.chattype === 'group'
-    const raw = body.text?.content ?? ''
-    const text = isGroup ? stripBotMention(raw) : raw.trim()
     const externalId = wecomConversationExternalId(body, this.deps.botId)
     inConversationOrder(this.conversations, externalId, async () => {
       if (!isGroup && !bot.paused && this.tryManualOwnerPairing(body, text, reqId)) {
         return
       }
-      await this.routeAdmitted(bot, body, text, isGroup, reqId)
+      await this.routeAdmitted(bot, body, text, media, isGroup, reqId)
     }).catch((error: unknown) => console.warn('[wecom-router] inbound handling failed', error))
   }
 
@@ -167,6 +176,7 @@ export class WecomRouter {
     queuedBot: Bot,
     body: WecomMsgCallbackBody,
     text: string,
+    media: readonly WecomInboundMediaRef[],
     isGroup: boolean,
     reqId: string
   ): Promise<void> {
@@ -182,7 +192,7 @@ export class WecomRouter {
       },
       author: { id: body.from.userid },
       text,
-      hasContent: text.length > 0,
+      hasContent: text.length > 0 || media.length > 0,
       mentioned: isGroup
     })
     if (decision.kind === 'notice') {
@@ -204,7 +214,8 @@ export class WecomRouter {
       role: decision.role,
       text,
       callbackReqId: reqId,
-      msgid: body.msgid
+      msgid: body.msgid,
+      ...(media.length > 0 ? { media } : {})
     })
   }
 }

@@ -20,8 +20,44 @@ const WecomOkSchema = lazyZodSchema(() =>
 
 export const WecomTextSchema = lazyZodSchema(() => z.object({ content: z.string() }))
 const WecomMediaRefSchema = lazyZodSchema(() =>
-  z.object({ url: z.string(), aeskey: z.string().optional() })
+  z.object({
+    url: z.string(),
+    aeskey: z.string().optional(),
+    // Sent by the platform for files; when absent the attachment falls back to a generic name.
+    filename: z.string().optional(),
+    filesize: z.number().optional()
+  })
 )
+
+/** A downloadable inbound medium: image/file/video bodies each carry one; voice rides its transcript. */
+export type WecomInboundMediaRef = {
+  kind: 'image' | 'file' | 'video'
+  url: string
+  aeskey?: string
+  name?: string
+  sizeBytes?: number
+}
+
+/** image/file/video bodies that carry a downloadable ref; mixed stays unparsed and refused. */
+export function wecomMediaRefsOf(body: WecomMsgCallbackBody): WecomInboundMediaRef[] {
+  const refs: WecomInboundMediaRef[] = []
+  for (const [kind, ref] of [
+    ['image', body.image],
+    ['file', body.file],
+    ['video', body.video]
+  ] as const) {
+    if (ref?.url) {
+      refs.push({
+        kind,
+        url: ref.url,
+        ...(ref.aeskey ? { aeskey: ref.aeskey } : {}),
+        ...(ref.filename ? { name: ref.filename } : {}),
+        ...(ref.filesize !== undefined ? { sizeBytes: ref.filesize } : {})
+      })
+    }
+  }
+  return refs
+}
 
 export const WecomMsgCallbackBodySchema = lazyZodSchema(() =>
   z.object({

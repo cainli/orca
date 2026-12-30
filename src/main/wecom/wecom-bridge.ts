@@ -1,6 +1,12 @@
 // Bridges WecomRouter events to ExternalConversationSeam and delegates reply outbox draining.
 import type { Bot } from '#shared/bot-types'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
+import {
+  InboundAttachmentError,
+  formatInboundPromptWithAttachments,
+  resolveInboundAttachments,
+  type PlatformAttachmentAdapter
+} from '../external-conversations/connector-inbound-attachments'
 import type {
   ConversationEvent,
   ConversationSnapshot
@@ -12,11 +18,17 @@ import { deliverLocalMessage } from '../external-conversations/local-connector-a
 import {
   parseWecomConversationExternalId,
   wecomDeliveryId,
-  wecomReplyAccount
+  wecomReplyAccount,
+  wecomSendTargetOf
 } from './wecom-conversation'
+import { downloadWecomMedia } from './wecom-inbound-media'
 import { WecomReplyDrainer, type WecomSendFrame } from './wecom-reply-drainer'
 import type { WecomInboundTarget } from './wecom-router'
-import { WECOM_RESPOND_WINDOW_MS, type WecomOutbound } from './wecom-protocol'
+import {
+  WECOM_RESPOND_WINDOW_MS,
+  type WecomInboundMediaRef,
+  type WecomOutbound
+} from './wecom-protocol'
 import type { WecomAck } from './wecom-ws-manager'
 
 const WELCOME_TEXT = 'Hi, I am your Orca bot. Send me a task in a message and I will reply here.'
@@ -47,6 +59,28 @@ type WecomBridgeCore = {
 export type WecomBridgeDeps = Omit<WecomBridgeCore, 'replyAccount'> & {
   /** This bridge's WeCom bot, one instance per connected link. */
   wecomBotId: string
+}
+
+/** The aeskey rides the item id: it decrypts only that one media download. */
+const WECOM_ATTACHMENT_ADAPTER: PlatformAttachmentAdapter<readonly WecomInboundMediaRef[]> = {
+  listAttachments: (refs) =>
+    refs.map((ref) => ({
+      key: ref.url,
+      name: ref.name ?? (ref.kind === 'image' ? 'image' : ref.kind === 'video' ? 'video' : 'file'),
+      kind: ref.kind,
+      ...(ref.sizeBytes !== undefined ? { sizeBytes: ref.sizeBytes } : {}),
+      ...(ref.aeskey ? { id: ref.aeskey } : {})
+    })),
+  downloadAttachment: async (item, opts) => {
+    if (!item.id) {
+      throw new InboundAttachmentError('failed')
+    }
+    const bytes = await downloadWecomMedia(item.key, item.id, opts)
+    if (bytes.byteLength > opts.maxBytes) {
+      throw new InboundAttachmentError('too_large')
+    }
+    return bytes
+  }
 }
 
 export class WecomBridge {
@@ -112,10 +146,15 @@ export class WecomBridge {
       return
     }
     void this.respondText(target.callbackReqId, WORKING_HINT)
+    // Downloads and decrypts before the turn opens, so the prompt already names what arrived.
+    const attachments = await this.resolveAttachments(target, bot.agent)
+    if (attachments.notice) {
+      await this.sendNotice(key.externalId, attachments.notice)
+    }
     const input: ConnectorStartInput = {
       agent: bot.agent,
       target: { kind: 'bot', botId: bot.id },
-      prompt: target.text,
+      prompt: formatInboundPromptWithAttachments([target.text], attachments.promptLines),
       asker: {
         userId: target.senderUserId,
         role: target.role,
@@ -126,9 +165,37 @@ export class WecomBridge {
         text: target.text,
         context: []
       },
-      reply: { account: this.deps.replyAccount }
+      reply: { account: this.deps.replyAccount },
+      ...(attachments.inlineImagePaths.length > 0 ? { images: attachments.inlineImagePaths } : {})
     }
     await deliverLocalMessage(seam, this.deps.host(), key, deliveryId, input)
+  }
+
+  /** Resolves the message's media into prompt lines and inline image paths; empty without media. */
+  private resolveAttachments(target: WecomInboundTarget, agent?: string) {
+    if (!target.media?.length) {
+      return { promptLines: [], inlineImagePaths: [] as string[], notice: null }
+    }
+    return resolveInboundAttachments(WECOM_ATTACHMENT_ADAPTER, target.media, {
+      agent,
+      ensureChat: () => this.deps.host().chat?.ensure()
+    })
+  }
+
+  /** Post-resolution notices miss the 5s respond window, so they ride a regular chat message. */
+  private async sendNotice(externalId: string, text: string): Promise<void> {
+    const target = wecomSendTargetOf(externalId)
+    if (!target) {
+      return
+    }
+    const ack = await this.deps.send('aibot_send_msg', {
+      ...target,
+      msgtype: 'markdown',
+      markdown: { content: text }
+    })
+    if (!ack || ack.errcode !== 0) {
+      console.warn('[wecom-bridge] attachment notice was not delivered', ack?.errmsg ?? 'offline')
+    }
   }
 
   /** The host's single seam watch routes each event here, by the conversation's bot prefix. */
