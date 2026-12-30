@@ -59,10 +59,10 @@ orca wecom post group:<chatid> 'Deployed too.'
 
 ### Known limitations (first release)
 
-- **Text only**: inbound images, files, voice, and video are not supported — the bot answers with a notice instead of reading them. Outbound replies are Markdown; no file attachments yet.
-- **Markdown cap**: a reply longer than 20480 bytes is truncated with a pointer back to Orca.
+- **Media**: inbound images, files, and video are downloaded and decrypted for the agent (voice arrives as its transcript); a file that cannot be read is answered with a notice. Outbound replies can carry files (`orca bot reply --file`) — files up to 20 MB, images up to 10 MB.
+- **Markdown cap**: a reply longer than 20480 bytes is truncated with a pointer back to Orca; the full reply rides a `.md` file attachment.
 - **Rate limits**: WeCom allows 30 posts per minute and 1000 per hour per chat; Orca backs off and retries within those budgets.
-- **One long connection per robot**: a second connection — another Orca instance, or a second computer — kicks the first one. Keep the robot connected on one host only, and connect only one WeCom bot at a time.
+- **One long connection per robot**: a second connection — another Orca instance, or a second computer — kicks the first one. Keep each robot connected on one host only; several robots may connect in parallel, each to its own Orca bot.
 - **No template-card buttons**: approval and confirmation flows come as plain text; interactive cards are not supported yet.
 
 ### Troubleshooting
