@@ -216,5 +216,10 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
     name: 'teams',
     keys: ['teams find', 'teams read', 'teams post', 'teams react'],
     load: async () => (await import('../teams/teams.js')).TEAMS_HANDLERS
+  },
+  {
+    name: 'wecom',
+    keys: ['wecom find', 'wecom post'],
+    load: async () => (await import('../wecom/wecom.js')).WECOM_HANDLERS
   }
 ]
