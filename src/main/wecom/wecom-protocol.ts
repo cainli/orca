@@ -76,9 +76,9 @@ const WecomCallbackSchema = lazyZodSchema(() =>
   ])
 )
 
-/** One inbound WS frame: a callback, or an ack (subscribe/ping/respond); unknown cmds read as a bare ack. */
+/** One inbound WS frame: a callback, or an ack (subscribe/ping/respond); acks carry no cmd field. */
 export const WecomInboundSchema = lazyZodSchema(() =>
-  z.union([WecomCallbackSchema, WecomOkSchema.extend({ cmd: z.string() })])
+  z.union([WecomCallbackSchema, WecomOkSchema.extend({ cmd: z.string().optional() })])
 )
 export type WecomInbound = z.infer<typeof WecomInboundSchema>
 
