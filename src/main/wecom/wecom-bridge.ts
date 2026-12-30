@@ -286,9 +286,12 @@ export class WecomBridge {
   }
 
   /** Resolves the message's media into prompt lines and inline image paths; empty without media. */
-  private resolveAttachments(target: WecomInboundTarget, agent?: string) {
+  private async resolveAttachments(
+    target: WecomInboundTarget,
+    agent?: string
+  ): Promise<{ promptLines: string[]; inlineImagePaths: string[]; notice: string | null }> {
     if (!target.media?.length) {
-      return { promptLines: [], inlineImagePaths: [] as string[], notice: null }
+      return { promptLines: [], inlineImagePaths: [], notice: null }
     }
     return resolveInboundAttachments(WECOM_ATTACHMENT_ADAPTER, target.media, {
       agent,

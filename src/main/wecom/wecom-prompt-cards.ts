@@ -1,6 +1,6 @@
 // WeCom prompt cards: the question's button_interaction body, its posting, and the retirement that
 // takes its buttons back (in place within the card's 5s window, else as a short message).
-import type { ConnectorPrompt } from '../../shared/connector-prompt-contract'
+import type { ConnectorPrompt } from '#shared/connector-prompt-contract'
 import type { PromptCardRetirement } from '../external-conversations/connector-prompt-cards'
 import { wecomSendTargetOf } from './wecom-conversation'
 import {

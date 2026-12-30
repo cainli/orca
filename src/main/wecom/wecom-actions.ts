@@ -59,6 +59,7 @@ type WecomActionRef = {
 function parseWecomActionRef(ref: string): WecomActionRef | null {
   const qualified = /^wecom:([^:\s]+):(group|single):(.+)$/.exec(ref)
   if (qualified) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the regex only matches group or single for this capture
     return { wecomBotId: qualified[1], kind: qualified[2] as 'group' | 'single', id: qualified[3] }
   }
   const parsed = parseWecomConversationExternalId(ref)

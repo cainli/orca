@@ -244,11 +244,13 @@ export function wecomCardActionOf(event: WecomEventCallbackBody): {
   if (event.event.eventtype !== 'template_card_event') {
     return { taskId: null, buttonKey: null }
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: card body is passthrough until the device test pins its fields
   const payload = event.event as Record<string, unknown>
   const sources: Record<string, unknown>[] = []
   for (const key of ['card', 'action', 'template_card', 'button_selection']) {
     const nested = payload[key]
     if (nested && typeof nested === 'object') {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrowed to a non-null object by the typeof check above
       sources.push(nested as Record<string, unknown>)
     }
   }

@@ -45,6 +45,7 @@ function ackField(
   phase: 'init' | 'chunk' | 'finish',
   field: 'upload_id' | 'media_id'
 ): string {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ack body is untyped wire data; the value read below is string-checked
   const value = (ack.data as Record<string, unknown> | undefined)?.[field]
   if (typeof value !== 'string' || !value) {
     throw new WecomUploadError(phase, `ack carries no ${field}`)

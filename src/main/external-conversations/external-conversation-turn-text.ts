@@ -1,4 +1,4 @@
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import type { ConversationEvent } from './external-conversation-event-types'
 
 // A stream preview refreshes slower than its source's edit limit and no faster than WeCom's own

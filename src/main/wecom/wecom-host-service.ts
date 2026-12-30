@@ -184,7 +184,7 @@ export class WecomHostService {
       this.stateLoaded = true
       await this.stateStore.load()
     }
-    const runtime = await this.startBotRuntime(cred, orcaBotId)
+    const runtime = this.startBotRuntime(cred, orcaBotId)
     const verdict = await this.waitSubscribeVerdict(
       cred.botId,
       this.deps.subscribeBudgetMs ?? SUBSCRIBE_BUDGET_MS
