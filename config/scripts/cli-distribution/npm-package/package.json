@@ -1,0 +1,31 @@
+{
+  "name": "@cainli/orca",
+  "version": "0.0.0-TEMPLATE",
+  "description": "Orca CLI — client for the Orca agentic development environment (fleet of bots on your own Claude Code / Codex).",
+  "keywords": [
+    "agent",
+    "claude",
+    "cli",
+    "codex",
+    "orchestration"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cainli/orca.git"
+  },
+  "bin": {
+    "orca": "cli.js"
+  },
+  "files": [
+    "cli.js",
+    "README.md"
+  ],
+  "os": [
+    "darwin",
+    "linux"
+  ],
+  "engines": {
+    "node": ">=24"
+  }
+}
