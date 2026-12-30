@@ -15,7 +15,7 @@ import {
   WecomCredentialStore,
   type WecomBotCredential
 } from './wecom-credential-store'
-import { fitWecomMarkdown, wecomSendTargetOf } from './wecom-conversation'
+import { fitWecomMarkdown, wecomReplyAccount, wecomSendTargetOf } from './wecom-conversation'
 import { WecomBridge } from './wecom-bridge'
 import { WecomRouter } from './wecom-router'
 import { WecomStateStore } from './wecom-state-store'
@@ -89,6 +89,7 @@ export class WecomHostService {
         this.manager
           ? this.manager.sendWithReqId(cmd, reqId, body, timeoutMs)
           : Promise.resolve(null),
+      wecomBotId: () => this.activeCred?.cred.botId ?? null,
       replyJournal: this.replies.journal,
       getBotName: () => this.activeOrcaBot()?.name,
       retryBaseMs: deps.outboxRetryBaseMs
@@ -161,7 +162,7 @@ export class WecomHostService {
     this.activeConnected = false
     this.manager?.stop()
     this.bindingId = randomUUID()
-    this.replies.bind('wecom', this.bindingId)
+    this.replies.bind(wecomReplyAccount(cred.botId), this.bindingId)
     this.manager = new WecomWsManager({
       botId: cred.botId,
       secret: cred.secret,
@@ -202,7 +203,7 @@ export class WecomHostService {
     if (this.activeCred?.cred.botId === wecomBotId) {
       this.teardownActive()
     }
-    await this.replies.runWithDiscard('wecom', async () => {
+    await this.replies.runWithDiscard(wecomReplyAccount(wecomBotId), async () => {
       if (options.deleteCredentials) {
         await this.credentialStore.deleteBot(wecomBotId)
         this.stateStore.clearBot(wecomBotId)

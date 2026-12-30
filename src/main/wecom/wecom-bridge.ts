@@ -38,6 +38,8 @@ export type WecomBridgeDeps = {
   send: WecomSendFrame
   /** Respond frames must carry the inbound callback's req_id, or the platform cannot place them. */
   sendWithReqId: WecomRespondFrame
+  /** The live WeCom bot, whose id buckets this bridge's reply outbox rows. */
+  wecomBotId: () => string | null
   replyJournal?: () => ConnectorReplyJournal | null
   getBotName?: () => string | undefined
   retryBaseMs?: number
@@ -52,6 +54,7 @@ export class WecomBridge {
     this.deps = deps
     this.drainer = new WecomReplyDrainer({
       send: deps.send,
+      wecomBotId: deps.wecomBotId,
       replyJournal: deps.replyJournal,
       getBotName: deps.getBotName,
       retryBaseMs: deps.retryBaseMs
@@ -129,13 +132,13 @@ export class WecomBridge {
         userId: target.senderUserId,
         role: target.role,
         place: {
-          kind: place.chatType === 'group' ? 'group_message' : 'direct_message',
+          kind: place.kind === 'group' ? 'group_message' : 'direct_message',
           id: place.id
         },
         text: target.text,
         context: []
       },
-      reply: { account: wecomReplyAccount() }
+      reply: { account: wecomReplyAccount(this.deps.wecomBotId()) }
     }
     await deliverLocalMessage(seam, this.deps.host(), key, deliveryId, input)
   }

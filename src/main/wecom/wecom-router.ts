@@ -118,7 +118,7 @@ export class WecomRouter {
     const isGroup = body.chattype === 'group'
     const raw = body.text?.content ?? ''
     const text = isGroup ? stripBotMention(raw) : raw.trim()
-    const externalId = wecomConversationExternalId(body)
+    const externalId = wecomConversationExternalId(body, this.deps.botId)
     inConversationOrder(this.conversations, externalId, async () => {
       if (!isGroup && !bot.paused && this.tryManualOwnerPairing(body, text, reqId)) {
         return
@@ -178,7 +178,7 @@ export class WecomRouter {
       place: {
         kind: isGroup ? 'group' : 'dm',
         chatId,
-        externalId: wecomConversationExternalId(body)
+        externalId: wecomConversationExternalId(body, this.deps.botId)
       },
       author: { id: body.from.userid },
       text,
@@ -196,7 +196,10 @@ export class WecomRouter {
       return
     }
     this.deps.onMessage({
-      conversationKey: { source: 'wecom', externalId: wecomConversationExternalId(body) },
+      conversationKey: {
+        source: 'wecom',
+        externalId: wecomConversationExternalId(body, this.deps.botId)
+      },
       senderUserId: body.from.userid,
       role: decision.role,
       text,

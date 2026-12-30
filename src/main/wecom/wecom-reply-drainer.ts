@@ -28,6 +28,8 @@ export type WecomSendFrame = (
 
 export type WecomReplyDrainerDeps = {
   send: WecomSendFrame
+  /** The live WeCom bot, whose id names the outbox bucket this drainer reads. */
+  wecomBotId: () => string | null
   replyJournal?: () => ConnectorReplyJournal | null
   getBotName?: () => string | undefined
   retryBaseMs?: number
@@ -93,7 +95,7 @@ export class WecomReplyDrainer {
     if (!journal) {
       return
     }
-    const account = wecomReplyAccount()
+    const account = wecomReplyAccount(this.deps.wecomBotId())
     // Page with a cursor so rows that keep failing don't hide the rows behind them.
     let after: string | null = null
     let hadFailure = false

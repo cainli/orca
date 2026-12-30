@@ -3,27 +3,46 @@ import type { WecomMsgCallbackBody } from './wecom-protocol'
 
 export type WecomConversationKey = { source: 'wecom'; externalId: string }
 
-/** The reply outbox account every WeCom conversation drains under; phase 1 runs one bot per host service. */
-export const WECOM_REPLY_ACCOUNT = 'wecom'
+/**
+ * The reply outbox account one WeCom bot drains under: `wecom:<botId>`. The bare `wecom` form is
+ * the legacy single-bot bucket, kept so journal rows written before bot-scoped keys still drain.
+ */
+export const wecomReplyAccount = (wecomBotId: string | null | undefined): string =>
+  wecomBotId ? `wecom:${wecomBotId}` : 'wecom'
 
-export const wecomReplyAccount = (): string => WECOM_REPLY_ACCOUNT
-
-export function wecomConversationExternalId(body: WecomMsgCallbackBody): string {
+/** `<wecomBotId>:group:<chatid>` or `<wecomBotId>:single:<userid>`; the router prefixes its own bot. */
+export function wecomConversationExternalId(
+  body: WecomMsgCallbackBody,
+  wecomBotId: string
+): string {
   return body.chattype === 'group' && body.chatid
-    ? `group:${body.chatid}`
-    : `single:${body.from.userid}`
+    ? `${wecomBotId}:group:${body.chatid}`
+    : `${wecomBotId}:single:${body.from.userid}`
 }
 
+export type ParsedWecomConversationExternalId = {
+  /** The WeCom bot the conversation belongs to; null for the legacy bot-less format. */
+  botId: string | null
+  kind: 'group' | 'single'
+  id: string
+}
+
+/** Reads `<botId>:group:<chatid>`; the legacy `group:<chatid>` parses with botId null. */
 export function parseWecomConversationExternalId(
   externalId: string
-): { id: string; chatType: 'single' | 'group' } | null {
-  if (externalId.startsWith('group:')) {
-    const id = externalId.slice('group:'.length)
-    return id ? { id, chatType: 'group' } : null
-  }
-  if (externalId.startsWith('single:')) {
-    const id = externalId.slice('single:'.length)
-    return id ? { id, chatType: 'single' } : null
+): ParsedWecomConversationExternalId | null {
+  for (const kind of ['group', 'single'] as const) {
+    const mark = `:${kind}:`
+    const at = externalId.indexOf(mark)
+    if (at > 0) {
+      const botId = externalId.slice(0, at)
+      const id = externalId.slice(at + mark.length)
+      return botId && id && !botId.includes(':') ? { botId, kind, id } : null
+    }
+    if (externalId.startsWith(`${kind}:`)) {
+      const id = externalId.slice(kind.length + 1)
+      return id ? { botId: null, kind, id } : null
+    }
   }
   return null
 }
@@ -31,7 +50,7 @@ export function parseWecomConversationExternalId(
 /** `aibot_send_msg`'s target: a group chats by chatid (type 2), a single chat by userid (type 1). */
 export function wecomSendTargetOf(externalId: string): { chatid: string; chat_type: 1 | 2 } | null {
   const parsed = parseWecomConversationExternalId(externalId)
-  return parsed ? { chatid: parsed.id, chat_type: parsed.chatType === 'group' ? 2 : 1 } : null
+  return parsed ? { chatid: parsed.id, chat_type: parsed.kind === 'group' ? 2 : 1 } : null
 }
 
 /** Group text arrives as "@RobotA hello robot"; single chat has no prefix. */

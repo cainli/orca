@@ -149,8 +149,12 @@ const LOCAL_REPLY_ACCOUNTS: Record<LocalChatAppSource, (externalId: string) => s
     const parsed = parseLarkConversationExternalId(id)
     return parsed ? larkReplyAccount(parsed.appId) : null
   },
-  // One account for phase 1: the externalId carries no bot id, and one host service drains it.
-  wecom: (id) => (parseWecomConversationExternalId(id) ? wecomReplyAccount() : null),
+  // Each WeCom bot drains its own `wecom:<botId>` bucket; the legacy bot-less format falls back to
+  // the bare `wecom` account so old journal rows still resolve.
+  wecom: (id) => {
+    const parsed = parseWecomConversationExternalId(id)
+    return parsed ? wecomReplyAccount(parsed.botId) : null
+  },
   // A binding's conversation id is its outbox account.
   imessage: (id) => (id.startsWith('imessage:') ? id : null),
   // Switched off, nobody would ever send what is written for them.
