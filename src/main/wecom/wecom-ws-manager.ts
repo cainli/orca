@@ -1,0 +1,199 @@
+// One WeCom long connection per bot: subscribe once, 30s ping, bounded-backoff reconnect.
+import WebSocket from 'ws'
+import {
+  WECOM_PING_INTERVAL_MS,
+  WECOM_WS_URL,
+  newReqId,
+  parseWecomInbound,
+  wecomFrame,
+  type WecomInbound,
+  type WecomOutbound
+} from './wecom-protocol'
+
+export type WecomAck = { errcode: number; errmsg?: string }
+
+export type WecomWsManagerOptions = {
+  botId: string
+  secret: string
+  onEvent: (event: WecomInbound) => void
+  onStateChange: (connected: boolean) => void
+  /** Lets the setup flow await the subscribe verdict instead of polling connection state. */
+  onSubscribeResult?: (ack: WecomAck | null) => void
+}
+
+const INITIAL_RECONNECT_DELAY_MS = 1_000
+const MAX_RECONNECT_DELAY_MS = 60_000
+const ACK_TIMEOUT_MS = 10_000
+// The server drops silent sockets; three unanswered pings mean ours is already gone.
+const MAX_MISSED_PINGS = 3
+
+type PendingAck = { timer: ReturnType<typeof setTimeout>; resolve: (ack: WecomAck | null) => void }
+
+export class WecomWsManager {
+  private ws: WebSocket | null = null
+  private readonly pendingAcks = new Map<string, PendingAck>()
+  private pingTimer: ReturnType<typeof setInterval> | null = null
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null
+  private reconnectDelayMs = INITIAL_RECONNECT_DELAY_MS
+  private missedPings = 0
+  private stopped = false
+
+  constructor(private readonly options: WecomWsManagerOptions) {}
+
+  start(): void {
+    this.stopped = false
+    this.connect()
+  }
+
+  stop(): void {
+    this.stopped = true
+    this.clearTimers()
+    this.closeSocket()
+    this.options.onStateChange(false)
+  }
+
+  /** Resolves with the frame's ack matched by echoed req_id, or null when offline or timed out. */
+  send(
+    cmd: WecomOutbound['cmd'],
+    body?: unknown,
+    timeoutMs = ACK_TIMEOUT_MS
+  ): Promise<WecomAck | null> {
+    const ws = this.ws
+    if (!ws || ws.readyState !== WebSocket.OPEN) {
+      return Promise.resolve(null)
+    }
+    const reqId = newReqId()
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        this.pendingAcks.delete(reqId)
+        resolve(null)
+      }, timeoutMs)
+      timer.unref?.()
+      this.pendingAcks.set(reqId, { timer, resolve })
+      ws.send(wecomFrame({ cmd, reqId, body }))
+    })
+  }
+
+  private connect(): void {
+    if (this.stopped) {
+      return
+    }
+    const ws = new WebSocket(WECOM_WS_URL)
+    this.ws = ws
+    ws.on('open', () => void this.subscribe(ws))
+    ws.on('message', (data) => this.handleFrame(String(data)))
+    ws.on('close', () => {
+      // A replaced socket's late close must not steer or reschedule the current one.
+      if (this.ws !== ws) {
+        return
+      }
+      this.clearTimers()
+      this.ws = null
+      this.options.onStateChange(false)
+      this.scheduleReconnect()
+    })
+    ws.on('error', () => ws.close())
+  }
+
+  private async subscribe(ws: WebSocket): Promise<void> {
+    const ack = await this.send('aibot_subscribe', {
+      bot_id: this.options.botId,
+      secret: this.options.secret
+    })
+    if (this.ws !== ws) {
+      return
+    }
+    this.options.onSubscribeResult?.(ack)
+    if (ack && ack.errcode === 0) {
+      // Frequency-protected server-side: subscribe once per connection, never in a retry loop.
+      this.reconnectDelayMs = INITIAL_RECONNECT_DELAY_MS
+      this.missedPings = 0
+      this.options.onStateChange(true)
+      this.pingTimer = setInterval(() => void this.ping(), WECOM_PING_INTERVAL_MS)
+      this.pingTimer.unref?.()
+      return
+    }
+    ws.close()
+  }
+
+  private async ping(): Promise<void> {
+    const ack = await this.send('ping')
+    if (!ack) {
+      this.missedPings += 1
+      if (this.missedPings >= MAX_MISSED_PINGS) {
+        this.closeSocket()
+      }
+      return
+    }
+    this.missedPings = 0
+  }
+
+  private handleFrame(raw: string): void {
+    const frame = parseWecomInbound(raw)
+    if (!frame) {
+      return
+    }
+    const reqId = frame.headers?.req_id
+    const pending = reqId ? this.pendingAcks.get(reqId) : undefined
+    if (pending && 'errcode' in frame) {
+      this.pendingAcks.delete(reqId!)
+      clearTimeout(pending.timer)
+      pending.resolve({
+        errcode: frame.errcode,
+        ...(frame.errmsg !== undefined ? { errmsg: frame.errmsg } : {})
+      })
+      return
+    }
+    if (frame.cmd === 'aibot_msg_callback' || frame.cmd === 'aibot_event_callback') {
+      try {
+        this.options.onEvent(frame)
+      } catch (error) {
+        console.warn('[wecom-ws] inbound handler error', error)
+      }
+    }
+  }
+
+  private scheduleReconnect(): void {
+    if (this.stopped || this.reconnectTimer) {
+      return
+    }
+    const delay = this.reconnectDelayMs
+    this.reconnectDelayMs = Math.min(delay * 2, MAX_RECONNECT_DELAY_MS)
+    const timer = setTimeout(() => {
+      this.reconnectTimer = null
+      this.connect()
+    }, delay)
+    timer.unref?.()
+    this.reconnectTimer = timer
+  }
+
+  private closeSocket(): void {
+    const ws = this.ws
+    this.ws = null
+    if (!ws) {
+      return
+    }
+    try {
+      ws.close()
+    } catch {
+      // Best-effort close on a torn-down socket.
+    }
+  }
+
+  private clearTimers(): void {
+    if (this.pingTimer) {
+      clearInterval(this.pingTimer)
+    }
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer)
+    }
+    this.pingTimer = null
+    this.reconnectTimer = null
+    this.missedPings = 0
+    for (const { timer, resolve } of this.pendingAcks.values()) {
+      clearTimeout(timer)
+      resolve(null)
+    }
+    this.pendingAcks.clear()
+  }
+}
