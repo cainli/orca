@@ -79,6 +79,10 @@ export type ConversationEvent =
       NonNullable<WorkersSnapshot['workers']> & { kind: 'workers'; running: boolean })
   // What a heard turn is doing now (the tool it is inside), a few seconds apart at most.
   | ActivityEvent
+  // What a heard turn has said so far, told a few seconds apart while its reply grows; `text` is
+  // the whole accumulated answer, so a consumer may replace its preview wholesale. Never held back
+  // for a snapshot: a watcher that joins mid-turn waits for the next telling.
+  | (ConversationPane & { kind: 'turn-text-delta'; turnId: number; text: string })
 
 export type ConversationSnapshot = {
   kind: 'snapshot'
@@ -158,6 +162,11 @@ export type ConversationEventsDeps = {
   turnCommand?: ConstructorParameters<typeof ConversationTurnActivity>[0]['turnCommand']
   planWrite?: ConstructorParameters<typeof ConversationTurnActivity>[0]['planWrite']
   turnPlan?: ConstructorParameters<typeof ConversationTurnActivity>[0]['turnPlan']
+  /** The chat's session journal moves: a turn-text-delta teller reads its reply's growth through
+   *  these; absent means no chat streams its text. */
+  subscribeSessionJournal?: (sessionId: string, observer: () => void) => () => void
+  /** What the session's running turn has said so far; null while it has said nothing readable. */
+  readTurnProse?: (sessionId: string) => Promise<string | null>
   turnStartedAt?: (sessionId: string) => number | null
   resolvedPrompt?: (
     sessionId: string,

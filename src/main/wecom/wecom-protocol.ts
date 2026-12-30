@@ -150,6 +150,16 @@ export function wecomFrame(out: Omit<WecomOutbound, 'headers'> & { reqId: string
   return JSON.stringify({ cmd: out.cmd, headers: { req_id: out.reqId }, body: out.body })
 }
 
+/** A streamed reply preview: frames carrying one `stream.id` update that message in place, and the
+ *  `finish` frame ends it (within 10 minutes of the first). */
+export function wecomStreamBody(
+  streamId: string,
+  content: string,
+  finish: boolean
+): { msgtype: 'stream'; stream: { id: string; finish: boolean; content: string } } {
+  return { msgtype: 'stream', stream: { id: streamId, finish, content } }
+}
+
 export function newReqId(): string {
   return randomUUID()
 }

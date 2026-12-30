@@ -53,6 +53,11 @@ export type ExternalConversationSeamDeps = {
   readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
   /** The transition detector's pane changes; returns the release. */
   onAgentPaneChange: (listener: (change: AgentPaneChange) => void) => () => void
+  /** A chat session's journal moves; its turns' text growth is told through these. Optional: without
+   *  it no chat streams its reply text. */
+  subscribeSessionJournal?: (sessionId: string, observer: () => void) => () => void
+  /** What the session's running turn has said so far; null while it has said nothing readable. */
+  readTurnProse?: (sessionId: string) => Promise<string | null>
   /** A conversation was linked to a chat, e.g. so a bot's Activity shows the thread. */
   onLinked: () => void
   /** A conversation link was removed, reassigned, or its chat was deleted. */

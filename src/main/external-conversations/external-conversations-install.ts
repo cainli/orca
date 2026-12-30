@@ -33,6 +33,7 @@ import { savedSlackLeave } from './connector-acknowledgement'
 import { ExternalConversationSeam } from './external-conversation-seam'
 import type { UnlinkedConversation } from './external-conversation-host'
 import { conversationReplyFill, journalAskedByOwner } from './external-conversation-reply-fill'
+import { structuredAgentSessionTurnReply } from '../../shared/agent-session/requests/structured-agent-session-turn-reply'
 import { usageLimitReplyPause } from './external-conversation-reply-pause'
 import { liveEmptyTurnRetry } from './external-conversation-reply-empty-retry'
 import { ConnectorReplyRecovery } from './external-conversation-reply-recovery'
@@ -183,6 +184,25 @@ export function installExternalConversations(
         }),
       readHookRow: (paneKey) => runtime.parts.agents.agentTransitions.latestRow(paneKey),
       onAgentPaneChange: (listener) => runtime.parts.agents.agentTransitions.subscribe(listener),
+      subscribeSessionJournal: (sessionId, observer) => {
+        const host = getStructuredAgentSessionHost()
+        return host?.observeJournalPublications(sessionId, observer) ?? (() => {})
+      },
+      readTurnProse: async (sessionId) => {
+        const reads = await getStructuredAgentSessionHost()?.journalReads(sessionId)
+        const running = await reads?.runningTurn()
+        if (!reads || !running) {
+          return null
+        }
+        const { snapshot } = await reads.operationWindow({
+          turnIds: [running.turnId],
+          itemIds: [running.turnId],
+          anchorsOnly: true,
+          withoutToolOutput: true
+        })
+        const reply = structuredAgentSessionTurnReply(snapshot.items, running.turnId)
+        return (reply.botProse || reply.prose).trim() || null
+      },
       onLinked: () => runtime.parts.bots.onConversationLinked?.(),
       onUnlinked: (dropped) => runtime.parts.bots.onConversationUnlinked?.(dropped),
       onTurnEndSettled: (id) =>

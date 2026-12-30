@@ -143,6 +143,9 @@ export function toConnectorEvent(
             ...(event.steps?.length ? { steps: event.steps } : {})
           }
         : null
+    case 'turn-text-delta':
+      // A local connector's stream preview; the cloud takes the turn's ended reply whole instead.
+      return null
   }
 }
 

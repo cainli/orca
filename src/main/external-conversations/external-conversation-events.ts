@@ -10,6 +10,7 @@ import { writeLinkFact } from './external-conversation-link-writes'
 import { AnsweredPrompts } from './external-conversation-answered-prompts'
 import { ShownPrompts } from './external-conversation-snapshot-prompts'
 import { ConversationTurnActivity } from './external-conversation-turn-activity'
+import { ConversationTurnText } from './external-conversation-turn-text'
 import { connectorReplyStampsOf } from '#shared/agent-session/journal/journal-connector-reply-turn'
 import { stampedRequests } from './external-conversation-turn-opener'
 import { conversationPane, replyTargetOf, type ReplyTarget } from './external-conversation-types'
@@ -33,6 +34,8 @@ export class ConversationEvents {
   private readonly answered: AnsweredPrompts
   // What each told turn is doing, from its status row's tool.
   private readonly activity: ConversationTurnActivity
+  // What each told turn has said so far, from its session journal's moves.
+  private readonly turnText: ConversationTurnText
   // Outlives a watch, so a reconnect never withdraws a prompt the chat still holds.
   private readonly shown = new ShownPrompts()
   private readonly confirmedAsync = new Map<string, string>()
@@ -45,6 +48,12 @@ export class ConversationEvents {
       emit: (event) => this.emit(event)
     })
     this.activity = new ConversationTurnActivity({
+      ...deps,
+      emit: (event) => this.emit(event),
+      toldTurn: (paneKey) => this.chats.toldTurn(paneKey),
+      linkedFor: (paneKey) => this.linkedFor(paneKey)
+    })
+    this.turnText = new ConversationTurnText({
       ...deps,
       emit: (event) => this.emit(event),
       toldTurn: (paneKey) => this.chats.toldTurn(paneKey),
@@ -66,6 +75,7 @@ export class ConversationEvents {
         const sid = this.linkedFor(paneKey)?.link.sessionId
         this.shown.forgetPane(paneKey, sid ? this.deps.openAsyncQuestionId(sid) : null)
         this.activity.forget(paneKey)
+        this.turnText.forget(paneKey)
       },
       turnNews: (end, link) => {
         const open = this.deps.openAsyncQuestionId(link.sessionId)
@@ -86,8 +96,10 @@ export class ConversationEvents {
   watch(listener: ConversationWatchListener): () => void {
     if (!this.release) {
       const unsubscribe = this.deps.onAgentPaneChange((change) => {
-        // The turn's start first, then what that turn is doing.
-        ;[this.chats, this.activity].forEach((watcher) => watcher.observe(change.paneKey))
+        // The turn's start first, then what that turn is doing and saying.
+        ;[this.chats, this.activity, this.turnText].forEach((watcher) =>
+          watcher.observe(change.paneKey)
+        )
         this.answered.settle(change.paneKey)
         if (this.chats.turnBusy(change.paneKey)) {
           this.syncAsync(change.paneKey)
@@ -134,6 +146,7 @@ export class ConversationEvents {
     this.confirmedAsync.delete(link.paneKey)
     this.chats.dates.forget(link.paneKey)
     this.activity.forget(link.paneKey)
+    this.turnText.forget(link.paneKey)
     const pane = conversationPane(link, workspace.worktreeId)
     this.emit({ kind: 'unlinked', ...pane, account: link.account })
   }
@@ -174,6 +187,7 @@ export class ConversationEvents {
     this.listeners.clear()
     this.chats.clear()
     this.activity.clear()
+    this.turnText.clear()
     this.answered.clear()
     this.confirmedAsync.clear()
     this.deps.onWatchDisposed?.()
@@ -309,7 +323,7 @@ export class ConversationEvents {
   }
 
   private emit(told: ConversationEvent): void {
-    const running = ['turn-started', 'activity', 'prompt'].includes(told.kind)
+    const running = ['turn-started', 'activity', 'prompt', 'turn-text-delta'].includes(told.kind)
     const link = running ? this.linkedFor(told.paneKey)?.link : undefined
     const event = link ? { ...told, ...this.answersOf(link) } : told
     this.answered.saw(event)

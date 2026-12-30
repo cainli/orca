@@ -36,6 +36,8 @@ export function createSeamEvents(
     store: deps.store,
     readHookRow: deps.readHookRow,
     onAgentPaneChange: deps.onAgentPaneChange,
+    subscribeSessionJournal: deps.subscribeSessionJournal,
+    readTurnProse: deps.readTurnProse,
     agentOf: (id) => sessionProviderOf(host.chat, id),
     ...chatPromptReads(host.chat),
     onChatNews: (fn, onPlan) => (host.chat ? watchChatNews(host.chat, fn, onPlan) : () => {}),

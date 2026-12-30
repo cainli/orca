@@ -19,6 +19,7 @@ import type { ExternalConversationHost } from '../external-conversations/externa
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { deliverLocalMessage } from '../external-conversations/local-connector-admission'
 import {
+  fitWecomMarkdown,
   parseWecomConversationExternalId,
   wecomDeliveryId,
   wecomReplyAccount,
@@ -30,6 +31,7 @@ import { WecomReplyDrainer, type WecomSendFrame } from './wecom-reply-drainer'
 import type { WecomInboundTarget } from './wecom-router'
 import {
   WECOM_RESPOND_WINDOW_MS,
+  wecomStreamBody,
   type WecomInboundMediaRef,
   type WecomOutbound
 } from './wecom-protocol'
@@ -41,6 +43,22 @@ const WORKING_HINT = 'Working on it — the reply will arrive in this chat.'
 // Upload-media doc caps: images 10 MB, every other file 20 MB.
 const IMAGE_OUT_MAX_BYTES = 10 * 1024 * 1024
 const FILE_OUT_MAX_BYTES = 20 * 1024 * 1024
+// A stream message must finish within this long of its first frame; past it the platform ends the
+// message itself, so refreshing stops and only the outbox reply remains.
+const STREAM_MAX_WINDOW_MS = 10 * 60_000
+// A callback's req_id arms a turn's stream only so long as its turn can still start.
+const PENDING_REQ_TTL_MS = 30 * 60_000
+
+/** One turn's stream preview: the inbound callback it answers through, what was shown, whether the
+ *  platform refused it. The turn's real reply still goes through the outbox whole. */
+type StreamState = {
+  reqId: string
+  deadlineAt: number
+  turnId: number | null
+  content: string
+  opened: boolean
+  failed: boolean
+}
 
 export type WecomRespondFrame = (
   cmd: WecomOutbound['cmd'],
@@ -93,6 +111,9 @@ const WECOM_ATTACHMENT_ADAPTER: PlatformAttachmentAdapter<readonly WecomInboundM
 export class WecomBridge {
   private readonly deps: WecomBridgeCore
   private readonly drainer: WecomReplyDrainer
+  /** This turn's inbound callback req_id, remembered until its turn starts (and its stream arms). */
+  private readonly pendingReqs = new Map<string, { reqId: string; at: number }>()
+  private readonly streams = new Map<string, StreamState>()
 
   constructor(deps: WecomBridgeCore) {
     this.deps = deps
@@ -107,6 +128,8 @@ export class WecomBridge {
 
   stop(): void {
     this.drainer.stop()
+    this.pendingReqs.clear()
+    this.streams.clear()
   }
 
   drainReplies = (): Promise<void> => this.drainer.drain()
@@ -204,6 +227,13 @@ export class WecomBridge {
     if (!place) {
       return
     }
+    // The callback's req_id stays this turn's stream channel until its first telling arms it.
+    for (const [id, pending] of this.pendingReqs) {
+      if (Date.now() - pending.at > PENDING_REQ_TTL_MS) {
+        this.pendingReqs.delete(id)
+      }
+    }
+    this.pendingReqs.set(key.externalId, { reqId: target.callbackReqId, at: Date.now() })
     void this.respondText(target.callbackReqId, WORKING_HINT)
     // Downloads and decrypts before the turn opens, so the prompt already names what arrived.
     const attachments = await this.resolveAttachments(target, bot.agent)
@@ -265,10 +295,85 @@ export class WecomBridge {
     if (event.conversation.source !== 'wecom') {
       return
     }
-    // Phase 2 posts only the finished reply; prompts and mid-turn activity stay inside Orca.
+    if (event.kind === 'turn-started') {
+      this.armStream(event.conversation.externalId)
+      return
+    }
+    if (event.kind === 'turn-text-delta') {
+      await this.streamTurnText(event.conversation.externalId, event.turnId, event.text)
+      return
+    }
     if (event.kind === 'turn-ended') {
+      this.finishStream(event.conversation.externalId)
       await this.drainer.drain()
     }
+  }
+
+  /** A wecom-initiated turn opened: its callback's req_id becomes its stream channel. A turn whose
+   *  agent never streams (no delta tellings) sends no stream frames at all. */
+  private armStream(externalId: string): void {
+    const pending = this.pendingReqs.get(externalId)
+    if (!pending) {
+      return
+    }
+    this.pendingReqs.delete(externalId)
+    this.streams.set(externalId, {
+      reqId: pending.reqId,
+      deadlineAt: Date.now() + STREAM_MAX_WINDOW_MS,
+      turnId: null,
+      content: '',
+      opened: false,
+      failed: false
+    })
+  }
+
+  /** Replaces the stream message's content with the answer so far; a refusal closes this turn's
+   *  stream (the outbox reply is unaffected). Refresh failures never block the reply. */
+  private async streamTurnText(externalId: string, turnId: number, text: string): Promise<void> {
+    const state = this.streams.get(externalId)
+    if (!state || state.failed || (state.turnId !== null && state.turnId !== turnId)) {
+      return
+    }
+    const content = fitWecomMarkdown(text)
+    if (Date.now() > state.deadlineAt || content === state.content) {
+      return
+    }
+    let ack: WecomAck | null
+    try {
+      ack = await this.deps.sendWithReqId(
+        'aibot_respond_msg',
+        state.reqId,
+        wecomStreamBody(String(turnId), content, false),
+        WECOM_RESPOND_WINDOW_MS
+      )
+    } catch (error) {
+      console.warn('[wecom-bridge] stream frame failed', error)
+      ack = null
+    }
+    if (!ack || ack.errcode !== 0) {
+      state.failed = true
+      return
+    }
+    state.turnId = turnId
+    state.content = content
+    state.opened = true
+  }
+
+  /** Ends the stream message; the whole reply still arrives through the outbox after it. */
+  private finishStream(externalId: string): void {
+    const state = this.streams.get(externalId)
+    this.streams.delete(externalId)
+    if (!state || !state.opened) {
+      return
+    }
+    void this.deps
+      .sendWithReqId(
+        'aibot_respond_msg',
+        state.reqId,
+        wecomStreamBody(String(state.turnId ?? 0), state.content, true),
+        WECOM_RESPOND_WINDOW_MS
+      )
+      .catch((error: unknown) => console.warn('[wecom-bridge] stream finish failed', error))
   }
 }
 
