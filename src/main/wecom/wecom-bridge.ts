@@ -1,4 +1,6 @@
 // Bridges WecomRouter events to ExternalConversationSeam and delegates reply outbox draining.
+import { createHash } from 'node:crypto'
+import { openAsBlob } from 'node:fs'
 import type { Bot } from '#shared/bot-types'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import {
@@ -7,6 +9,7 @@ import {
   resolveInboundAttachments,
   type PlatformAttachmentAdapter
 } from '../external-conversations/connector-inbound-attachments'
+import type { OutboundFileItem, OutboundFileSendResult } from '../local-connectors/outbound-files'
 import type {
   ConversationEvent,
   ConversationSnapshot
@@ -22,6 +25,7 @@ import {
   wecomSendTargetOf
 } from './wecom-conversation'
 import { downloadWecomMedia } from './wecom-inbound-media'
+import { uploadWecomMedia } from './wecom-outbound-media'
 import { WecomReplyDrainer, type WecomSendFrame } from './wecom-reply-drainer'
 import type { WecomInboundTarget } from './wecom-router'
 import {
@@ -34,6 +38,9 @@ import type { WecomAck } from './wecom-ws-manager'
 const WELCOME_TEXT = 'Hi, I am your Orca bot. Send me a task in a message and I will reply here.'
 // Sent inside the callback's 5s respond window; the turn's own reply arrives via the outbox later.
 const WORKING_HINT = 'Working on it — the reply will arrive in this chat.'
+// Upload-media doc caps: images 10 MB, every other file 20 MB.
+const IMAGE_OUT_MAX_BYTES = 10 * 1024 * 1024
+const FILE_OUT_MAX_BYTES = 20 * 1024 * 1024
 
 export type WecomRespondFrame = (
   cmd: WecomOutbound['cmd'],
@@ -122,6 +129,58 @@ export class WecomBridge {
       { msgtype: 'text', text: { content: WELCOME_TEXT } },
       WECOM_RESPOND_WINDOW_MS
     )
+  }
+
+  /** Uploads each file to media and posts it; stops at the first refusal like the other connectors. */
+  async sendFiles(
+    externalId: string,
+    replyId: string,
+    files: readonly OutboundFileItem[]
+  ): Promise<OutboundFileSendResult> {
+    const target = wecomSendTargetOf(externalId)
+    if (!target) {
+      return { sent: 0, failed: 'unreachable' }
+    }
+    // Echoed back on a retried send so the platform can drop a duplicate it already took.
+    const uuidPrefix = createHash('sha256').update(replyId).digest('hex').slice(0, 32)
+    for (const [index, file] of files.entries()) {
+      try {
+        const bytes = Buffer.from(await (await openAsBlob(file.path)).arrayBuffer())
+        const cap = file.isImage ? IMAGE_OUT_MAX_BYTES : FILE_OUT_MAX_BYTES
+        if (bytes.byteLength > cap) {
+          return { sent: index, failed: 'too_large' }
+        }
+        const mediaId = await uploadWecomMedia(this.deps.send, {
+          buffer: bytes,
+          filename: file.name,
+          type: file.isImage ? 'image' : 'file'
+        })
+        const ack = await this.deps.send('aibot_send_msg', {
+          ...target,
+          msgtype: file.isImage ? 'image' : 'file',
+          ...(file.isImage ? { image: { media_id: mediaId } } : { file: { media_id: mediaId } }),
+          uuid: `${uuidPrefix}:${index}`
+        })
+        if (!ack) {
+          return { sent: index, failed: 'unknown_outcome' }
+        }
+        if (ack.errcode !== 0) {
+          return {
+            sent: index,
+            failed: 'rejected',
+            ...(ack.errmsg ? { failedDetail: ack.errmsg } : {})
+          }
+        }
+      } catch (error) {
+        console.warn('[wecom-bridge] file send failed', error)
+        return {
+          sent: index,
+          failed: 'unreachable',
+          ...(error instanceof Error && error.message ? { failedDetail: error.message } : {})
+        }
+      }
+    }
+    return { sent: files.length }
   }
 
   dispatchInbound = (target: WecomInboundTarget): Promise<void> =>

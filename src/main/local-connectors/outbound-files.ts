@@ -76,7 +76,7 @@ const LOCAL_FILE_OUT_LIMITS: Record<FileSource, { maxBytes: number; maxImageByte
   lark: { maxBytes: 30 * MB, maxImageBytes: 10 * MB },
   telegram: { maxBytes: 50 * MB, maxImageBytes: 10 * MB },
   imessage: { maxBytes: 50 * MB, maxImageBytes: 50 * MB },
-  // Upload-media doc caps: files 20MB, images 10MB; wecom sends no files in phase 1 (isLocal stays false).
+  // Upload-media doc caps: files 20MB, images 10MB; sends ride the per-bot bridge, not a host branch.
   wecom: { maxBytes: 20 * MB, maxImageBytes: 10 * MB }
 }
 /** For an app that says itself how big a file may be; null: it takes none. */
@@ -90,7 +90,7 @@ export type LocalFileWay = {
   ): Promise<OutboundFileSendResult>
 }
 const isLocal = (s: ConnectorSource): s is FileSource =>
-  s === 'lark' || s === 'telegram' || s === 'imessage'
+  s === 'lark' || s === 'telegram' || s === 'imessage' || s === 'wecom'
 
 async function sniffImageMime(filePath: string): Promise<ImageFileSignature['mimeType'] | null> {
   const fh = await open(filePath, 'r')
@@ -238,9 +238,12 @@ async function hostOf(
       ? [bots.larkHost, bots.larkHostLifecycle]
       : source === 'telegram'
         ? [bots.telegramHost, bots.telegramHostLifecycle]
-        : source === 'imessage'
-          ? [bots.imessageHost, null]
-          : [null, null]
+        : // WeCom runs on its always-installed host; files route by the conversation's bot prefix.
+          source === 'wecom'
+          ? [bots.wecomHost, null]
+          : source === 'imessage'
+            ? [bots.imessageHost, null]
+            : [null, null]
   return liveHost ?? (await lifecycle?.startIfConfigured().catch(() => null))
 }
 
@@ -255,6 +258,7 @@ export async function sendLocalFiles(input: {
         telegramHostLifecycle?: { startIfConfigured(): Promise<SenderHost | null> } | null
         imessageHost?: SenderHost | null
         chatAppHostLifecycle?: { filesTo(id: string): LocalFileWay | null } | null
+        wecomHost?: SenderHost | null
       }
     }
   }

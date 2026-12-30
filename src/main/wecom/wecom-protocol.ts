@@ -112,9 +112,13 @@ const WecomCallbackSchema = lazyZodSchema(() =>
   ])
 )
 
-/** One inbound WS frame: a callback, or an ack (subscribe/ping/respond); acks carry no cmd field. */
+/** One inbound WS frame: a callback, or an ack (subscribe/ping/respond); acks carry no cmd field.
+ *  Upload init/finish acks answer in `body` (`upload_id` / `media_id`), so it is kept, not stripped. */
 export const WecomInboundSchema = lazyZodSchema(() =>
-  z.union([WecomCallbackSchema, WecomOkSchema.extend({ cmd: z.string().optional() })])
+  z.union([
+    WecomCallbackSchema,
+    WecomOkSchema.extend({ cmd: z.string().optional(), body: z.unknown().optional() })
+  ])
 )
 export type WecomInbound = z.infer<typeof WecomInboundSchema>
 

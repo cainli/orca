@@ -9,7 +9,8 @@ import {
   drainLocalReplies,
   localReplyText
 } from '../external-conversations/local-connector-replies'
-import { fitWecomMarkdown, wecomSendTargetOf } from './wecom-conversation'
+import { fitWecomMarkdown, WECOM_MARKDOWN_MAX_BYTES, wecomSendTargetOf } from './wecom-conversation'
+import { uploadWecomMedia } from './wecom-outbound-media'
 import type { WecomAck } from './wecom-ws-manager'
 import type { WecomOutbound } from './wecom-protocol'
 
@@ -157,10 +158,23 @@ export class WecomReplyDrainer {
       console.warn('[wecom-bridge] dropping reply for unknown conversation', externalId)
       return true
     }
+    const truncated = fitWecomMarkdown(markdown)
+    await this.sendMarkdown(target, truncated)
+    // Over the cap the text is already cut, so the full reply rides a .md file when it can.
+    if (Buffer.byteLength(markdown) > WECOM_MARKDOWN_MAX_BYTES) {
+      await this.sendReplyFile(target, markdown)
+    }
+    return true
+  }
+
+  private async sendMarkdown(
+    target: { chatid: string; chat_type: 1 | 2 },
+    content: string
+  ): Promise<void> {
     const ack = await this.deps.send('aibot_send_msg', {
       ...target,
       msgtype: 'markdown',
-      markdown: { content: fitWecomMarkdown(markdown) }
+      markdown: { content }
     })
     if (!ack) {
       throw new Error('wecom_offline')
@@ -168,6 +182,29 @@ export class WecomReplyDrainer {
     if (ack.errcode !== 0) {
       throw new Error(`wecom_send_refused ${ack.errcode}: ${ack.errmsg ?? ''}`)
     }
-    return true
+  }
+
+  /** Best-effort full-content file; failure leaves only the truncated text (phase-1 behavior). */
+  private async sendReplyFile(
+    target: { chatid: string; chat_type: 1 | 2 },
+    markdown: string
+  ): Promise<void> {
+    try {
+      const mediaId = await uploadWecomMedia(this.deps.send, {
+        buffer: Buffer.from(markdown, 'utf8'),
+        filename: 'orca-reply.md',
+        type: 'file'
+      })
+      const ack = await this.deps.send('aibot_send_msg', {
+        ...target,
+        msgtype: 'file',
+        file: { media_id: mediaId }
+      })
+      if (!ack || ack.errcode !== 0) {
+        throw new Error(ack ? `${ack.errcode}: ${ack.errmsg ?? ''}` : 'wecom_offline')
+      }
+    } catch (error) {
+      console.warn('[wecom-bridge] long reply file upload failed; truncated text only', error)
+    }
   }
 }

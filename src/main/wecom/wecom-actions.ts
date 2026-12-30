@@ -170,7 +170,7 @@ export const wecomChatActions: LocalChatActions = {
         }),
         'WeCom connection is starting or offline.',
         [
-          'text posts only (no files or images yet)',
+          'posts stay text-only; replies can carry files and images',
           'post needs the chat to have messaged the bot first'
         ]
       )

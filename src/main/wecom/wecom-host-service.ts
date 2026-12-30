@@ -26,6 +26,7 @@ import {
   wecomReplyAccount,
   wecomSendTargetOf
 } from './wecom-conversation'
+import type { OutboundFileItem, OutboundFileSendResult } from '../local-connectors/outbound-files'
 import { createWecomBridge, type WecomBridge } from './wecom-bridge'
 import { WecomRouter } from './wecom-router'
 import { WecomStateStore } from './wecom-state-store'
@@ -79,6 +80,23 @@ export type WecomHostServiceDeps = {
 export class WecomHostService {
   readonly credentialStore: WecomCredentialStore
   readonly stateStore: WecomStateStore
+  /** The outbound-file sender (`bot reply --file`): files route by the conversation's bot prefix. */
+  readonly bridge = {
+    sendFiles: async (
+      externalId: string,
+      replyId: string,
+      files: readonly OutboundFileItem[]
+    ): Promise<OutboundFileSendResult> => {
+      const parsed = parseWecomConversationExternalId(externalId)
+      const runtime = parsed?.botId
+        ? this.runtimes.get(parsed.botId)
+        : [...this.runtimes.values()].find((candidate) => candidate.connected)
+      if (!runtime || !runtime.connected) {
+        return { sent: 0, failed: 'unreachable' }
+      }
+      return runtime.bridge.sendFiles(externalId, replyId, files)
+    }
+  }
   /** One runtime per connected WeCom bot, keyed by the bot's WeCom id. */
   private readonly runtimes = new Map<string, BotRuntime>()
   private readonly isEnabled: () => boolean
@@ -282,10 +300,10 @@ export class WecomHostService {
       botId: cred.botId,
       secret: cred.secret,
       onEvent: (frame) => {
-        // The wire union's ack member carries `cmd: string`, so narrowing goes through `body`.
-        if ('body' in frame && frame.cmd === 'aibot_msg_callback') {
+        // Ack frames (they answer errcode, and may now carry a body) narrow out by their errcode field.
+        if (!('errcode' in frame) && frame.cmd === 'aibot_msg_callback') {
           router.handleMessage(frame.body, frame.headers.req_id)
-        } else if ('body' in frame && frame.cmd === 'aibot_event_callback') {
+        } else if (!('errcode' in frame) && frame.cmd === 'aibot_event_callback') {
           router.handleEvent(frame.body, frame.headers.req_id)
         }
       },

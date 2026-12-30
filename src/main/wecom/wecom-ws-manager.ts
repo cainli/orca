@@ -10,7 +10,8 @@ import {
   type WecomOutbound
 } from './wecom-protocol'
 
-export type WecomAck = { errcode: number; errmsg?: string }
+/** The ack's `body` rides as `data`: upload init/finish answer `upload_id`/`media_id` there. */
+export type WecomAck = { errcode: number; errmsg?: string; data?: unknown }
 
 export type WecomWsManagerOptions = {
   botId: string
@@ -149,7 +150,8 @@ export class WecomWsManager {
       clearTimeout(pending.timer)
       pending.resolve({
         errcode: frame.errcode,
-        ...(frame.errmsg !== undefined ? { errmsg: frame.errmsg } : {})
+        ...(frame.errmsg !== undefined ? { errmsg: frame.errmsg } : {}),
+        ...(frame.body !== undefined ? { data: frame.body } : {})
       })
       return
     }
