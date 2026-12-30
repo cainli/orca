@@ -3,8 +3,8 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { dirname } from 'node:path'
 import * as z from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { isFileMissing } from '../../shared/errors/errno-code'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 export type WecomBotState = {
   botId: string

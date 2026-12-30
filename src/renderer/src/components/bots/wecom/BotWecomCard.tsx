@@ -8,8 +8,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { refreshBotHost } from '@/lib/bot-catalog'
 import { botWecomCalls } from '@/lib/bot-wecom-calls'
 import { refreshBotWecom, useBotWecom } from '@/lib/bot-wecom-state'
-import type { Bot, BotWecomLink } from '../../../../../shared/bot-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import type { Bot, BotWecomLink } from '#shared/bot-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { connectorDiagnosticsAction, runCardAction } from '../connectors/connector-card-actions'
 import { BotConnectorNotice } from '../connectors/BotConnectorNotice'
 import { BotAppBrandLogo } from '../apps/BotAppBrandLogo'
@@ -131,7 +131,9 @@ export function BotWecomCard(p: {
             )}
           </p>
           <CopyFieldRow
-            text={`pair ${face.live.pairingCode}`}
+            text={t('bots.wecom.setup.pairCommand', 'pair {{code}}', {
+              code: face.live.pairingCode
+            })}
             label={t('bots.wecom.setup.copyPairing', 'Copy pairing command')}
           />
         </div>

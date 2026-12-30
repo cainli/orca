@@ -5,10 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import type { Bot } from '#shared/bot-types'
 import { botWecomBots } from '#shared/bot-types'
-import {
-  BOT_WECOM_OFF,
-  type ConnectorWecomBotStatus
-} from '../../shared/connector-bot-wecom-contract'
+import { BOT_WECOM_OFF, type ConnectorWecomBotStatus } from '#shared/connector-bot-wecom-contract'
 import { createLocalReplyBinding } from '../local-connectors/disconnect-replies'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'

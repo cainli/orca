@@ -2923,6 +2923,7 @@
       "noDiscordBots": "No bots on Discord yet",
       "noTelegramBots": "No bots on Telegram yet",
       "noLarkBots": "No bots on Feishu / Lark yet",
+      "noWecomBots": "No bots on WeCom yet",
       "askAgentSwitch": "Ask before switching a bot’s agent",
       "askAgentSwitchDescription": "Switching agents in Home Chat also changes the bot’s default agent.",
       "queueFollowUps": "Queue follow-ups while a bot works",
@@ -32779,6 +32780,7 @@
       "addAnotherServer": "Add another server",
       "telegram": "Chat with the bot from Telegram groups, forum topics, and direct messages.",
       "lark": "Chat with the bot from Feishu or Lark groups and direct messages.",
+      "wecom": "Chat with the bot from WeCom groups and direct messages.",
       "title": "Connectors",
       "teams": "Chat with the bot from Microsoft Teams channels, threads, and direct messages."
     },
@@ -34854,6 +34856,7 @@
         "discord": "Channels, threads, and direct messages",
         "telegram": "Groups, topics, and direct messages",
         "lark": "Groups, threads, and direct messages",
+        "wecom": "Groups, and direct messages",
         "teams": "Channels, threads, and direct messages"
       },
       "mcp": {
@@ -36360,6 +36363,59 @@
         "testTitle": "Send {{name}} a message",
         "pairTitle": "Send {{name}} this message in {{service}}",
         "copyMessage": "Copy message"
+      }
+    },
+    "wecom": {
+      "card": {
+        "addBot": "Add a WeCom bot…",
+        "checkAgain": "Check again",
+        "credentialsUnreadableDetail": "Couldn’t read the saved WeCom credentials on {{host}}. They may have been saved by another copy of Orca. Setting it up again replaces saved WeCom bots for all agents here.",
+        "disconnected": "Not connected",
+        "disconnectedDetail": "The bot’s long connection is not live.",
+        "hostStartFailedDetail": "Couldn’t start WeCom on {{host}}. Check file permissions or restart Orca.",
+        "howToAsk": "Send a direct message to the bot, or mention it in a group to start a turn. A chat has to message the bot once before it can reply there.",
+        "listensLocal": "Listens while {{host}} is awake.",
+        "listensServer": "Listens while {{host}} is running.",
+        "notSetUp": "Not set up",
+        "off": "WeCom is turned off",
+        "offDetail": "WeCom is turned off in Orca’s connector settings.",
+        "pairingNeeded": "Pairing needed",
+        "pairingPrompt": "Send this command in a direct message to the bot in WeCom so Orca knows you own it.",
+        "removeAction": "Remove from WeCom…",
+        "removeConfirm": "Remove",
+        "removeFailed": "Could not remove the WeCom bot.",
+        "removeNote": "Removing stops new work from WeCom and clears its credentials from {{host}}. It does not delete the bot in WeCom.",
+        "removeTitle": "Remove {{name}} from WeCom?",
+        "setUpAgain": "Set up again",
+        "thisComputer": "this computer"
+      },
+      "serviceName": "WeCom",
+      "setup": {
+        "alreadyLinked": "Another agent on this host is already linked to this WeCom bot.",
+        "botId": "Bot ID",
+        "botIdPlaceholder": "WeCom bot id",
+        "botName": "Bot name",
+        "botNamePlaceholder": "How the bot is named",
+        "connect": "Connect",
+        "connectTitle": "Connect {{name}} to WeCom",
+        "copyPairing": "Copy pairing command",
+        "corpName": "Company name",
+        "corpNamePlaceholder": "Your WeCom company",
+        "failed": "Could not connect to WeCom. Check the Bot ID and Secret, then try again.",
+        "off": "WeCom is turned off in Orca’s connector settings.",
+        "optional": "optional",
+        "pairingPrompt": "In WeCom, send this command in a direct message to the bot so Orca knows you own it. The bot replies to you alone until then.",
+        "pairingTitle": "Almost done — pair the owner",
+        "pairCommand": "pair {{code}}",
+        "rejected": "WeCom rejected the credentials. Check and try again.",
+        "saveAndReconnect": "Save & reconnect",
+        "secret": "Secret",
+        "secretPlaceholder": "Paste Secret",
+        "step1": "In the WeCom admin console, create a smart robot with the API mode set to “long connection”, then copy its <strong>Bot ID</strong> and <strong>Secret</strong>.",
+        "step2": "Paste them below, then click Connect.",
+        "storageNote": "Stored on {{host}}. Never sent to Orca Cloud. Only one computer may hold a bot’s long connection at a time.",
+        "unreachable": "WeCom’s long connection didn’t answer. Check the network, then try again.",
+        "updateTitle": "Update WeCom credentials"
       }
     },
     "toolOauth": {

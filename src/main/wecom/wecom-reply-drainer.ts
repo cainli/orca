@@ -1,5 +1,5 @@
 // Drains filled WeCom rows from Orca's shared journal reply outbox with bounded backoff retry.
-import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
+import type { JournalConnectorReplyRow } from '#shared/agent-session/journal/journal-connector-reply'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import {
   leaveLineOutdated,

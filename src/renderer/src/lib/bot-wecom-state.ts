@@ -1,10 +1,7 @@
 // Each host's local WeCom bots, read on demand and shared across connector surfaces.
-import {
-  BOT_WECOM_OFF,
-  type ConnectorWecomState
-} from '../../../shared/connector-bot-wecom-contract'
-import { BOT_SLACK_DESKTOP_ERRORS } from '../../../shared/connector-bot-slack-contract'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { BOT_WECOM_OFF, type ConnectorWecomState } from '#shared/connector-bot-wecom-contract'
+import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { botWecomCalls } from './bot-wecom-calls'
 import { createConnectorHostState } from './connector-host-state'
 
@@ -48,7 +45,6 @@ const wecom = createConnectorHostState<BotWecomView>({
   followBotsSettings: (view) => view.status === 'ready' || view.status === 'failed'
 })
 
-export const readBotWecom = wecom.read
 export const refreshBotWecom = wecom.refresh
 /** The host's WeCom bots, read when shown and again when one's connection changes. */
 export const useBotWecom = wecom.useView

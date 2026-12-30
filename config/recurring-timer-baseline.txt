@@ -70,6 +70,7 @@
 1 src/main/startup/main-window/synthetic-title-runtime.ts
 1 src/main/telemetry/wsl-usage-reporter.ts
 1 src/main/webhooks/webhook-recovery-sweep.ts
+1 src/main/wecom/wecom-ws-manager.ts # why: WeCom's long connection requires a client 30s ping heartbeat with a stop (cleared on close/stop); the cadence is the feature
 1 src/main/window/ownership/floating-drag-row-window.ts
 1 src/main/wsl/orcad/connection/wsl-orcad-connect-stop-fence.ts
 1 src/renderer/src/app-shell/storage/use-app-session-persistence.ts

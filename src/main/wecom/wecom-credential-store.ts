@@ -2,7 +2,7 @@
 import { chmod, mkdir, readFile, unlink } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import * as z from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { connectorStateFolder } from '../bots/core/profile-state-root'
 import { writeSealedConnectorCredentials } from '../connector-cloud/local-connector-host-lifecycle'
 import { credentialFileIsAbsent, inCredentialFileOrder } from '../credentials/credential-file-io'
@@ -12,7 +12,7 @@ import {
   restrictCredentialFileToOwner,
   writeEncryptedCredential
 } from '../credentials/integration-credential-file'
-import { isFileMissing } from '../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 const WecomBotCredentialSchema = lazyZodSchema(() =>
   z.object({

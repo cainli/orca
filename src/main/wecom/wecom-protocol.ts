@@ -1,75 +1,85 @@
 // WeCom smart-bot long-connection wire protocol (wss://openws.work.weixin.qq.com).
 import { randomUUID } from 'node:crypto'
 import * as z from 'zod'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 export const WECOM_WS_URL = 'wss://openws.work.weixin.qq.com'
 export const WECOM_PING_INTERVAL_MS = 30_000
 export const WECOM_RESPOND_WINDOW_MS = 5_000 // welcome / card-update replies must beat this
 
-export const WecomHeadersSchema = z.object({ req_id: z.string().min(1) })
+export const WecomHeadersSchema = lazyZodSchema(() => z.object({ req_id: z.string().min(1) }))
 export type WecomHeaders = z.infer<typeof WecomHeadersSchema>
 
-const WecomOkSchema = z.object({
-  headers: WecomHeadersSchema,
-  errcode: z.number(),
-  errmsg: z.string().optional()
-})
+const WecomOkSchema = lazyZodSchema(() =>
+  z.object({
+    headers: WecomHeadersSchema,
+    errcode: z.number(),
+    errmsg: z.string().optional()
+  })
+)
 
-export const WecomSubscribeBodySchema = z.object({
-  bot_id: z.string().min(1),
-  secret: z.string().min(1)
-})
+export const WecomTextSchema = lazyZodSchema(() => z.object({ content: z.string() }))
+const WecomMediaRefSchema = lazyZodSchema(() =>
+  z.object({ url: z.string(), aeskey: z.string().optional() })
+)
 
-export const WecomTextSchema = z.object({ content: z.string() })
-const WecomMediaRefSchema = z.object({ url: z.string(), aeskey: z.string().optional() })
-
-export const WecomMsgCallbackBodySchema = z.object({
-  msgid: z.string().min(1),
-  aibotid: z.string().min(1),
-  chatid: z.string().optional(),
-  chattype: z.enum(['single', 'group']),
-  from: z.object({ userid: z.string().min(1) }),
-  msgtype: z.string(),
-  text: WecomTextSchema.optional(),
-  image: WecomMediaRefSchema.optional(),
-  file: WecomMediaRefSchema.optional(),
-  video: WecomMediaRefSchema.optional(),
-  voice: z.object({ content: z.string().optional() }).optional(),
-  mixed: z.unknown().optional()
-})
+export const WecomMsgCallbackBodySchema = lazyZodSchema(() =>
+  z.object({
+    msgid: z.string().min(1),
+    aibotid: z.string().min(1),
+    chatid: z.string().optional(),
+    chattype: z.enum(['single', 'group']),
+    from: z.object({ userid: z.string().min(1) }),
+    msgtype: z.string(),
+    text: WecomTextSchema.optional(),
+    image: WecomMediaRefSchema.optional(),
+    file: WecomMediaRefSchema.optional(),
+    video: WecomMediaRefSchema.optional(),
+    voice: z.object({ content: z.string().optional() }).optional(),
+    mixed: z.unknown().optional()
+  })
+)
 export type WecomMsgCallbackBody = z.infer<typeof WecomMsgCallbackBodySchema>
 
-export const WecomEventCallbackBodySchema = z.object({
-  msgid: z.string().min(1),
-  aibotid: z.string().min(1),
-  chatid: z.string().optional(),
-  chattype: z.enum(['single', 'group']).optional(),
-  from: z.object({ userid: z.string().min(1) }).optional(),
-  msgtype: z.literal('event'),
-  event: z.object({
-    eventtype: z.enum(['enter_chat', 'template_card_event', 'feedback_event', 'disconnected_event'])
+export const WecomEventCallbackBodySchema = lazyZodSchema(() =>
+  z.object({
+    msgid: z.string().min(1),
+    aibotid: z.string().min(1),
+    chatid: z.string().optional(),
+    chattype: z.enum(['single', 'group']).optional(),
+    from: z.object({ userid: z.string().min(1) }).optional(),
+    msgtype: z.literal('event'),
+    event: z.object({
+      eventtype: z.enum([
+        'enter_chat',
+        'template_card_event',
+        'feedback_event',
+        'disconnected_event'
+      ])
+    })
   })
-})
+)
 export type WecomEventCallbackBody = z.infer<typeof WecomEventCallbackBodySchema>
 
-const WecomCallbackSchema = z.discriminatedUnion('cmd', [
-  z.object({
-    cmd: z.literal('aibot_msg_callback'),
-    headers: WecomHeadersSchema,
-    body: WecomMsgCallbackBodySchema
-  }),
-  z.object({
-    cmd: z.literal('aibot_event_callback'),
-    headers: WecomHeadersSchema,
-    body: WecomEventCallbackBodySchema
-  })
-])
+const WecomCallbackSchema = lazyZodSchema(() =>
+  z.discriminatedUnion('cmd', [
+    z.object({
+      cmd: z.literal('aibot_msg_callback'),
+      headers: WecomHeadersSchema,
+      body: WecomMsgCallbackBodySchema
+    }),
+    z.object({
+      cmd: z.literal('aibot_event_callback'),
+      headers: WecomHeadersSchema,
+      body: WecomEventCallbackBodySchema
+    })
+  ])
+)
 
 /** One inbound WS frame: a callback, or an ack (subscribe/ping/respond); unknown cmds read as a bare ack. */
-export const WecomInboundSchema = z.union([
-  WecomCallbackSchema,
-  WecomOkSchema.extend({ cmd: z.string() })
-])
+export const WecomInboundSchema = lazyZodSchema(() =>
+  z.union([WecomCallbackSchema, WecomOkSchema.extend({ cmd: z.string() })])
+)
 export type WecomInbound = z.infer<typeof WecomInboundSchema>
 
 /** All outbound frames share this envelope; body is pre-serialized JSON per cmd. */

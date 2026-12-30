@@ -1860,6 +1860,7 @@
       "noDiscordBots": "Discord 上还没有 bots",
       "noTelegramBots": "Telegram 上还没有 bots",
       "noLarkBots": "飞书 / Lark 上还没有 bots",
+      "noWecomBots": "企微上还没有 bots",
       "queueFollowUps": "bot 工作时将后续消息排队",
       "queueFollowUpsDescription": "等待 bot 完成任务。关闭后，它会在下一步读取后续消息。Slack 不受影响。",
       "askAgentSwitch": "切换 bot 的智能体前询问",
@@ -32252,6 +32253,7 @@
       "addAnotherServer": "添加另一个服务器",
       "telegram": "在 Telegram 群组、论坛话题和私信中与 bot 聊天。",
       "lark": "在飞书或 Lark 群组和私信中与 bot 聊天。",
+      "wecom": "在企微群组和私信中与 bot 聊天。",
       "title": "连接器",
       "teams": "在 Microsoft Teams 频道、话题和私信中与 bot 聊天"
     },
@@ -33072,6 +33074,7 @@
         "discord": "频道、讨论串和私信",
         "telegram": "群组、话题和私信",
         "lark": "群组、讨论串和私信",
+        "wecom": "群组和私信",
         "teams": "频道、讨论串和私信"
       },
       "mcp": {
@@ -36241,6 +36244,59 @@
         "testTitle": "给 {{name}} 发一条消息",
         "pairTitle": "在{{service}}中把这条消息发给 {{name}}",
         "copyMessage": "复制消息"
+      }
+    },
+    "wecom": {
+      "serviceName": "企业微信",
+      "card": {
+        "addBot": "添加企微机器人…",
+        "checkAgain": "重新检查",
+        "credentialsUnreadableDetail": "无法读取 {{host}} 上已保存的企微凭据。它们可能是由另一个 Orca 副本保存的。重新设置会替换此处所有智能体已保存的企微机器人。",
+        "disconnected": "未连接",
+        "disconnectedDetail": "机器人的长连接未建立。",
+        "hostStartFailedDetail": "无法在 {{host}} 上启动企微。请检查文件权限或重启 Orca。",
+        "howToAsk": "给机器人发私信，或在群组中 @ 它开启回合。会话需先给机器人发过一条消息，机器人才能在那里回复。",
+        "listensLocal": "在 {{host}} 处于唤醒状态时监听。",
+        "listensServer": "在 {{host}} 运行时监听。",
+        "notSetUp": "未设置",
+        "off": "企微已关闭",
+        "offDetail": "企微已在 Orca 的连接器设置中关闭。",
+        "pairingNeeded": "需要配对",
+        "pairingPrompt": "在企微中私信向机器人发送此命令，以便 Orca 确认你拥有它。",
+        "removeAction": "从企微移除…",
+        "removeConfirm": "移除",
+        "removeFailed": "无法移除企微机器人。",
+        "removeNote": "移除后会停止来自企微的新任务，并清除 {{host}} 上的凭据。这不会删除企微中的机器人。",
+        "removeTitle": "要将 {{name}} 从企微移除吗？",
+        "setUpAgain": "重新设置",
+        "thisComputer": "此电脑"
+      },
+      "setup": {
+        "alreadyLinked": "此主机上的另一个智能体已关联此企微机器人。",
+        "botId": "Bot ID",
+        "botIdPlaceholder": "企微机器人 ID",
+        "botName": "机器人名称",
+        "botNamePlaceholder": "机器人的显示名称",
+        "connect": "连接",
+        "connectTitle": "将 {{name}} 接入企微",
+        "copyPairing": "复制配对命令",
+        "corpName": "公司名称",
+        "corpNamePlaceholder": "你的企微企业",
+        "failed": "无法连接企微。请检查 Bot ID 与 Secret 后重试。",
+        "off": "企微已在 Orca 的连接器设置中关闭。",
+        "optional": "可选",
+        "pairingPrompt": "在企微中，向机器人发送此私信命令，以便 Orca 确认你拥有它。在此之前，机器人只回复你。",
+        "pairingTitle": "最后一步 — 配对所有者",
+        "pairCommand": "pair {{code}}",
+        "rejected": "企微拒绝了该凭据。请检查后重试。",
+        "saveAndReconnect": "保存并重连",
+        "secret": "Secret",
+        "secretPlaceholder": "粘贴 Secret",
+        "step1": "在企微管理后台创建一个智能机器人，API 模式选择「长连接」，然后复制其 <strong>Bot ID</strong> 与 <strong>Secret</strong>。",
+        "step2": "在下方填入后，点击连接。",
+        "storageNote": "保存在 {{host}} 上，绝不会发送到 Orca Cloud。同一时刻只能有一台电脑持有机器人的长连接。",
+        "unreachable": "企微的长连接没有应答。请检查网络后重试。",
+        "updateTitle": "更新企微凭据"
       }
     },
     "toolOauth": {

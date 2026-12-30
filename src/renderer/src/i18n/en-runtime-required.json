@@ -2183,6 +2183,15 @@
         "change": "Signing secret: {{sender}} · Change…"
       }
     },
+    "wecom": {
+      "card": {
+        "off": "WeCom is turned off"
+      }
+    },
+    "whoCanAsk": {
+      "removeAllPrompt_one": "Remove all {{count}}?",
+      "removeAllPrompt_other": "Remove all {{count}}?"
+    },
     "windowMenu": {
       "openCountInNewWindow_one": "Open {{count}} Bot in New Window",
       "openCountInNewWindow_other": "Open {{count}} Bots in New Window"

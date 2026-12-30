@@ -1,8 +1,8 @@
 // Pure card-face state logic for a linked WeCom bot row and detail page.
 import { translate } from '@/i18n/i18n'
 import type { BotWecomView } from '@/lib/bot-wecom-state'
-import type { BotWecomLink } from '../../../../../shared/bot-types'
-import type { ConnectorWecomBotStatus } from '../../../../../shared/connector-bot-wecom-contract'
+import type { BotWecomLink } from '#shared/bot-types'
+import type { ConnectorWecomBotStatus } from '#shared/connector-bot-wecom-contract'
 import type { BotConnectorStatus } from '../connectors/bot-connector-row-parts'
 import {
   localConnectorStartupError,

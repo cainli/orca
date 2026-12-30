@@ -1,5 +1,5 @@
 // A host's WeCom setup (`bots.wecom.*`), run on that host through the shared connector call.
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { connectorHostCall as call } from './bot-connector-host-calls'
 
 export function botWecomCalls(hostId: ExecutionHostId) {

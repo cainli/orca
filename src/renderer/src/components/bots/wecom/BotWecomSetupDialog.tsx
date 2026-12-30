@@ -16,8 +16,8 @@ import { CopyFieldRow } from '../lark/BotLarkSetupSteps'
 import { ConnectorSetupHeader, connectorSetupFor } from '../connectors/connector-connect-parts'
 import { ConnectorSetupDialog, useSetupStepAside } from '../connectors/connector-setup-surface'
 import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
-import { BOT_WECOM_OFF } from '../../../../../shared/connector-bot-wecom-contract'
-import type { Bot, BotWecomLink } from '../../../../../shared/bot-types'
+import { BOT_WECOM_OFF } from '#shared/connector-bot-wecom-contract'
+import type { Bot, BotWecomLink } from '#shared/bot-types'
 
 const WECOM = { id: 'wecom', Icon: WecomIcon } as const
 
@@ -143,7 +143,7 @@ export function BotWecomSetupDialog(p: {
             )}
           </p>
           <CopyFieldRow
-            text={`pair ${pairingCode}`}
+            text={t('bots.wecom.setup.pairCommand', 'pair {{code}}', { code: pairingCode })}
             label={t('bots.wecom.setup.copyPairing', 'Copy pairing command')}
           />
         </div>

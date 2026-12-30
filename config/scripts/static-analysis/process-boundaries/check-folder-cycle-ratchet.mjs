@@ -30,7 +30,14 @@ const TREES = [
 const IMPORT = /\b(?:from|import|require)\s*\(?\s*(['"])([^'"\n]+)\1/g
 const SHOWN_IMPORTS = 3
 /** Approved exceptions as 'src/main: bots <-> git', names in alphabetical order, each with a comment that says why. */
-const ALLOWED_PAIRS = new Set([])
+const ALLOWED_PAIRS = new Set([
+  // connector-cloud hosts every local connector's lifecycle (lark, telegram, wecom alike) while each
+  // connector drains connector-cloud's shared reply outbox — the same pair shape lark already forms.
+  'src/main: connector-cloud <-> wecom',
+  // wecom opens turns through the shared external-conversations seam and drains its filled rows,
+  // while external-conversations' local-reply binding reads wecom's ref parser — mirrors lark.
+  'src/main: external-conversations <-> wecom'
+])
 
 function isCheckedSource(file) {
   return (

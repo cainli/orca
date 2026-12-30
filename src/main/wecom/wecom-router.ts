@@ -4,16 +4,14 @@ import { LocalConnectorAdmission } from '../local-connectors/admission'
 import type { SenderRole } from '../local-connectors/sender-role'
 import type { WecomAck } from './wecom-ws-manager'
 import {
-  parseWecomConversationExternalId,
   stripBotMention,
   wecomConversationExternalId,
   type WecomConversationKey
 } from './wecom-conversation'
-import { WecomPairingCodeBook, DEFAULT_WECOM_PAIRING_CODE_TTL_MS } from './wecom-pairing-codes'
+import { WecomPairingCodeBook } from './wecom-pairing-codes'
 import type { WecomEventCallbackBody, WecomMsgCallbackBody } from './wecom-protocol'
 
-export { DEFAULT_WECOM_PAIRING_CODE_TTL_MS }
-export { stripBotMention, wecomConversationExternalId, parseWecomConversationExternalId }
+export { stripBotMention, wecomConversationExternalId }
 
 /** One admitted message the bridge opens a turn for. */
 export type WecomInboundTarget = {

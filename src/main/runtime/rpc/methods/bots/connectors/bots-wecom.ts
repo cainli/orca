@@ -3,13 +3,13 @@ import type {
   ConnectorWecomConnectResult,
   ConnectorWecomResult,
   ConnectorWecomState
-} from '../../../../../../shared/connector-bot-wecom-contract'
-import { BOT_WECOM_OFF } from '../../../../../../shared/connector-bot-wecom-contract'
+} from '#shared/connector-bot-wecom-contract'
+import { BOT_WECOM_OFF } from '#shared/connector-bot-wecom-contract'
 import {
   BotWecomConnect,
   BotWecomDisconnect,
   BotWecomId
-} from '../../../../../../shared/rpc-contract/bots-connector-setup-params'
+} from '#shared/rpc-contract/bots-connector-setup-params'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { botWecomBots } from '#shared/bot-types'
 import {

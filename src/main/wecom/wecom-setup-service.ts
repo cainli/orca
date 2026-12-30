@@ -4,7 +4,7 @@ import {
   BOT_WECOM_OFF,
   type ConnectorWecomBotStatus,
   type ConnectorWecomConnectResult
-} from '../../shared/connector-bot-wecom-contract'
+} from '#shared/connector-bot-wecom-contract'
 import type { LocalConnectorSetupRecovery } from '../connector-cloud/local-connector-host-rpc'
 import type { WecomBotCredential } from './wecom-credential-store'
 import type { WecomHostService } from './wecom-host-service'
