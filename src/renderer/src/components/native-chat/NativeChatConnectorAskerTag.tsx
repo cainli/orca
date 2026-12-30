@@ -12,6 +12,7 @@ import { LinearIcon } from '../icons/LinearIcon'
 import { SlackIcon } from '../icons/SlackIcon'
 import { TeamsIcon } from '../icons/TeamsIcon'
 import { TelegramIcon } from '../icons/TelegramIcon'
+import { WecomIcon } from '../icons/WecomIcon'
 import { connectorAskerTagView } from '../../../../shared/connectors/connector-message-asker-view'
 import type { ConnectorMessageAsker } from '../../../../shared/connector-message-asker'
 
@@ -27,7 +28,8 @@ export const CONNECTOR_SOURCE_ICONS: Record<
   telegram: TelegramIcon,
   lark: LarkIcon,
   imessage: IMessageIcon,
-  plugin: Plug
+  plugin: Plug,
+  wecom: WecomIcon
 }
 
 /** "Sam Lee · Slack" over a message Orca delivered from a connector; opens where it was written. */
