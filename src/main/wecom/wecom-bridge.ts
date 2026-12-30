@@ -1,8 +1,10 @@
 // Bridges WecomRouter events to ExternalConversationSeam and delegates reply outbox draining.
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { openAsBlob } from 'node:fs'
 import type { Bot } from '#shared/bot-types'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
+import { localSenderRole } from '../local-connectors/sender-role'
+import { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'
 import {
   InboundAttachmentError,
   formatInboundPromptWithAttachments,
@@ -28,10 +30,19 @@ import {
 import { downloadWecomMedia } from './wecom-inbound-media'
 import { uploadWecomMedia } from './wecom-outbound-media'
 import { WecomReplyDrainer, type WecomSendFrame } from './wecom-reply-drainer'
+import {
+  postWecomPromptCard,
+  retireWecomPromptCards,
+  wecomPromptCardKey,
+  type WecomPendingPrompt
+} from './wecom-prompt-cards'
 import type { WecomInboundTarget } from './wecom-router'
 import {
   WECOM_RESPOND_WINDOW_MS,
+  wecomCardActionOf,
   wecomStreamBody,
+  wecomTemplateCardUpdateBody,
+  type WecomEventCallbackBody,
   type WecomInboundMediaRef,
   type WecomOutbound
 } from './wecom-protocol'
@@ -70,9 +81,13 @@ export type WecomRespondFrame = (
 type WecomBridgeCore = {
   /** The outbox bucket this bot's replies drain under: `wecom:<wecomBotId>`. */
   replyAccount: string
+  /** This bridge's WeCom bot: its card keys and click roles name it. */
+  wecomBotId: string
   seam: () => ExternalConversationSeam | null
   host: () => ExternalConversationHost
   getBot: () => Bot | null
+  /** The paired owner's WeCom userid, when the bot has one; a click's role reads it. */
+  getOwnerUserId?: () => string | null | undefined
   send: WecomSendFrame
   /** Respond frames must carry the inbound callback's req_id, or the platform cannot place them. */
   sendWithReqId: WecomRespondFrame
@@ -81,10 +96,7 @@ type WecomBridgeCore = {
   retryBaseMs?: number
 }
 
-export type WecomBridgeDeps = Omit<WecomBridgeCore, 'replyAccount'> & {
-  /** This bridge's WeCom bot, one instance per connected link. */
-  wecomBotId: string
-}
+export type WecomBridgeDeps = Omit<WecomBridgeCore, 'replyAccount'>
 
 /** The aeskey rides the item id: it decrypts only that one media download. */
 const WECOM_ATTACHMENT_ADAPTER: PlatformAttachmentAdapter<readonly WecomInboundMediaRef[]> = {
@@ -114,6 +126,8 @@ export class WecomBridge {
   /** This turn's inbound callback req_id, remembered until its turn starts (and its stream arms). */
   private readonly pendingReqs = new Map<string, { reqId: string; at: number }>()
   private readonly streams = new Map<string, StreamState>()
+  /** The posted prompt cards; their map keys carry the conversation, so buttons answer their own. */
+  readonly promptCards = new ConnectorPromptCards<WecomPendingPrompt>(wecomPromptCardKey)
 
   constructor(deps: WecomBridgeCore) {
     this.deps = deps
@@ -130,6 +144,7 @@ export class WecomBridge {
     this.drainer.stop()
     this.pendingReqs.clear()
     this.streams.clear()
+    this.promptCards.clear()
   }
 
   drainReplies = (): Promise<void> => this.drainer.drain()
@@ -295,18 +310,106 @@ export class WecomBridge {
     if (event.conversation.source !== 'wecom') {
       return
     }
+    const { externalId } = event.conversation
     if (event.kind === 'turn-started') {
-      this.armStream(event.conversation.externalId)
+      this.armStream(externalId)
+    }
+    // Prompts and their retirement are the cards' own events; a turn-ended that retired none still
+    // falls through to its reply drain.
+    const handled = await this.promptCards.handle(event, {
+      post: (prompt) => postWecomPromptCard(this.deps.send, externalId, prompt),
+      retire: (cards, why) => retireWecomPromptCards(this.deps.send, cards, why),
+      onShown: (promptId) =>
+        this.deps.seam()?.promptShown({ source: 'wecom', externalId }, promptId)
+    })
+    if (handled) {
       return
     }
     if (event.kind === 'turn-text-delta') {
-      await this.streamTurnText(event.conversation.externalId, event.turnId, event.text)
+      await this.streamTurnText(externalId, event.turnId, event.text)
       return
     }
     if (event.kind === 'turn-ended') {
-      this.finishStream(event.conversation.externalId)
+      this.finishStream(externalId)
       await this.drainer.drain()
     }
+  }
+
+  /** A tapped card answers its prompt through the seam, and the click's own 5s window confirms. */
+  handleCardAction = (event: WecomEventCallbackBody, reqId: string): void => {
+    void this.answerCardAction(event, reqId).catch((error: unknown) =>
+      console.warn('[wecom-bridge] card action failed', error)
+    )
+  }
+
+  private async answerCardAction(event: WecomEventCallbackBody, reqId: string): Promise<void> {
+    const { taskId, buttonKey } = wecomCardActionOf(event)
+    const externalId = this.externalIdOfCardEvent(event)
+    const card = taskId && externalId ? this.promptCards.find(`${externalId}:${taskId}`) : undefined
+    if (!card || !buttonKey) {
+      await this.respondText(reqId, 'This prompt is no longer pending.')
+      return
+    }
+    const bot = this.deps.getBot()
+    const userId = event.from?.userid
+    const seam = this.deps.seam()
+    if (!bot || !userId || !seam) {
+      return
+    }
+    const role =
+      localSenderRole(bot, 'wecom', this.deps.wecomBotId, this.deps.getOwnerUserId?.(), userId) ??
+      'member'
+    const place = parseWecomConversationExternalId(card.externalId)
+    const option = card.options.find(({ id }) => id === buttonKey)
+    const delivery = await seam.answer(
+      this.deps.host(),
+      { source: 'wecom', externalId: card.externalId },
+      card.promptId,
+      buttonKey,
+      {
+        deliveryId: `prompt-answer:${card.promptId}:${randomUUID()}`,
+        asker: {
+          userId,
+          role,
+          place: {
+            kind: place?.kind === 'group' ? 'group_message' : 'direct_message',
+            id: place?.id ?? userId
+          },
+          text: option?.label ?? buttonKey,
+          context: []
+        },
+        reply: { account: this.deps.replyAccount }
+      }
+    )
+    if (delivery.outcome !== 'accepted') {
+      await this.respondText(reqId, 'This prompt is no longer pending.')
+      if (delivery.outcome === 'refused' && delivery.reason === 'prompt_not_pending') {
+        this.promptCards.drop(card, false)
+      }
+      return
+    }
+    this.promptCards.drop(card)
+    // The click's callback opens a 5s window: take the buttons off in place, or say it in words.
+    const updated = await this.deps
+      .sendWithReqId(
+        'aibot_respond_update_msg',
+        reqId,
+        wecomTemplateCardUpdateBody({ taskId: card.promptId, mainTitle: 'Answered' }),
+        WECOM_RESPOND_WINDOW_MS
+      )
+      .catch(() => null)
+    if (!updated || updated.errcode !== 0) {
+      await this.respondText(reqId, 'Answered — the reply will arrive in this chat.')
+    }
+  }
+
+  /** The tapped card's conversation, rebuilt the way inbound messages name theirs. */
+  private externalIdOfCardEvent(event: WecomEventCallbackBody): string | null {
+    const userId = event.from?.userid
+    if (event.chattype === 'group' && event.chatid) {
+      return `${this.deps.wecomBotId}:group:${event.chatid}`
+    }
+    return userId ? `${this.deps.wecomBotId}:single:${userId}` : null
   }
 
   /** A wecom-initiated turn opened: its callback's req_id becomes its stream channel. A turn whose
@@ -379,5 +482,6 @@ export class WecomBridge {
 
 /** One bot's bridge: its reply rows bucket under `wecom:<botId>` and drain by themselves. */
 export function createWecomBridge(deps: WecomBridgeDeps): WecomBridge {
-  return new WecomBridge({ ...deps, replyAccount: wecomReplyAccount(deps.wecomBotId) })
+  const { wecomBotId, ...rest } = deps
+  return new WecomBridge({ ...rest, replyAccount: wecomReplyAccount(wecomBotId), wecomBotId })
 }

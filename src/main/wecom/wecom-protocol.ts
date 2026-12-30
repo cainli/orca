@@ -85,14 +85,18 @@ export const WecomEventCallbackBodySchema = lazyZodSchema(() =>
     chattype: z.enum(['single', 'group']).optional(),
     from: z.object({ userid: z.string().min(1) }).optional(),
     msgtype: z.literal('event'),
-    event: z.object({
-      eventtype: z.enum([
-        'enter_chat',
-        'template_card_event',
-        'feedback_event',
-        'disconnected_event'
-      ])
-    })
+    event: z
+      .object({
+        eventtype: z.enum([
+          'enter_chat',
+          'template_card_event',
+          'feedback_event',
+          'disconnected_event'
+        ])
+      })
+      // A template_card_event's button payload rides unknown fields; kept whole until the device
+      // test pins the field names (TODO Task 8: tighten to a schema).
+      .passthrough()
   })
 )
 export type WecomEventCallbackBody = z.infer<typeof WecomEventCallbackBodySchema>
@@ -158,6 +162,112 @@ export function wecomStreamBody(
   finish: boolean
 ): { msgtype: 'stream'; stream: { id: string; finish: boolean; content: string } } {
   return { msgtype: 'stream', stream: { id: streamId, finish, content } }
+}
+
+// Template card button styles the platform takes; the primary one reads as the recommended answer.
+export type WecomCardButtonStyle = 'primary' | 'default'
+
+export type WecomTemplateCardButton = {
+  text: string
+  key: string
+  style?: WecomCardButtonStyle
+}
+
+/** A button_interaction card: one question, its buttons, and the task_id that names it on the
+ *  click's way back (`template_card_event`). */
+export function wecomTemplateCardBody(input: {
+  taskId: string
+  mainTitle: string
+  subTitle?: string
+  buttons: readonly WecomTemplateCardButton[]
+}): {
+  msgtype: 'template_card'
+  template_card: {
+    card_type: 'button_interaction'
+    main_title: string
+    sub_title_text?: string
+    button_list: { text: string; key: string; style: WecomCardButtonStyle }[]
+    task_id: string
+  }
+} {
+  return {
+    msgtype: 'template_card',
+    template_card: {
+      card_type: 'button_interaction',
+      main_title: input.mainTitle,
+      ...(input.subTitle ? { sub_title_text: input.subTitle } : {}),
+      button_list: input.buttons.map((button) => ({
+        text: button.text,
+        key: button.key,
+        style: button.style ?? 'default'
+      })),
+      task_id: input.taskId
+    }
+  }
+}
+
+/** The card-update frame: retires a shown card's buttons within its 5s window. */
+export function wecomTemplateCardUpdateBody(input: {
+  mainTitle: string
+  subTitle?: string
+  taskId: string
+}): {
+  msgtype: 'template_card'
+  response_type: 'update_template_card'
+  template_card: {
+    card_type: 'button_interaction'
+    main_title: string
+    sub_title_text?: string
+    button_list: never[]
+    task_id: string
+  }
+} {
+  return {
+    msgtype: 'template_card',
+    response_type: 'update_template_card',
+    template_card: {
+      card_type: 'button_interaction',
+      main_title: input.mainTitle,
+      ...(input.subTitle ? { sub_title_text: input.subTitle } : {}),
+      button_list: [],
+      task_id: input.taskId
+    }
+  }
+}
+
+/** The clicked card's coordinates, read tolerantly: the exact event fields are pinned on the
+ *  device (TODO Task 8). Looks through a `card` wrapper if the platform nests one. */
+export function wecomCardActionOf(event: WecomEventCallbackBody): {
+  taskId: string | null
+  buttonKey: string | null
+} {
+  if (event.event.eventtype !== 'template_card_event') {
+    return { taskId: null, buttonKey: null }
+  }
+  const payload = event.event as Record<string, unknown>
+  const sources: Record<string, unknown>[] = []
+  for (const key of ['card', 'action', 'template_card', 'button_selection']) {
+    const nested = payload[key]
+    if (nested && typeof nested === 'object') {
+      sources.push(nested as Record<string, unknown>)
+    }
+  }
+  sources.push(payload)
+  const read = (...names: string[]): string | null => {
+    for (const source of sources) {
+      for (const name of names) {
+        const value = source[name]
+        if (typeof value === 'string' && value.length > 0) {
+          return value
+        }
+      }
+    }
+    return null
+  }
+  return {
+    taskId: read('task_id', 'taskId'),
+    buttonKey: read('button_key', 'buttonKey', 'key', 'selected_key', 'selectedKey')
+  }
 }
 
 export function newReqId(): string {

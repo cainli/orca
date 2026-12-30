@@ -41,6 +41,8 @@ export type WecomRouterDeps = {
   onOwnerPaired: (ownerUserId: string, chatId: string) => Promise<void> | void
   onMessage: (target: WecomInboundTarget) => void
   onEnterChat: (event: WecomEventCallbackBody, reqId: string) => void
+  /** A prompt card's button was tapped; its coordinates ride the event (read via wecomCardActionOf). */
+  onCardAction?: (event: WecomEventCallbackBody, reqId: string) => void
   onDisconnected: () => void
   now?: () => number
 }
@@ -142,6 +144,10 @@ export class WecomRouter {
     }
     if (body.event.eventtype === 'enter_chat') {
       this.deps.onEnterChat(body, reqId)
+      return
+    }
+    if (body.event.eventtype === 'template_card_event') {
+      this.deps.onCardAction?.(body, reqId)
       return
     }
     if (body.event.eventtype === 'disconnected_event') {

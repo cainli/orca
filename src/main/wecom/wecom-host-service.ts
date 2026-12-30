@@ -321,6 +321,7 @@ export class WecomHostService {
         seam: this.deps.seam,
         host: this.deps.host,
         getBot: orcaBot,
+        getOwnerUserId: () => this.linkOf(cred.botId)?.ownerUserId,
         send: (cmd, body, timeoutMs) => manager.send(cmd, body, timeoutMs),
         sendWithReqId: (cmd, reqId, body, timeoutMs) =>
           manager.sendWithReqId(cmd, reqId, body, timeoutMs),
@@ -394,6 +395,8 @@ export class WecomHostService {
         void this.runtimes.get(cred.botId)?.bridge.dispatchInbound(target)
       },
       onEnterChat: (_event, reqId) => this.runtimes.get(cred.botId)?.bridge.handleEnterChat(reqId),
+      onCardAction: (event, reqId) =>
+        this.runtimes.get(cred.botId)?.bridge.handleCardAction(event, reqId),
       onDisconnected: () => {
         this.stateStore.updateBot(cred.botId, {
           connected: false,
