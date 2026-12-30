@@ -29,6 +29,7 @@ import {
 import type { OutboundFileItem, OutboundFileSendResult } from '../local-connectors/outbound-files'
 import { createWecomBridge, type WecomBridge } from './wecom-bridge'
 import { WecomRouter } from './wecom-router'
+import { WecomSendOverflowError } from './wecom-send-throttle'
 import { WecomStateStore } from './wecom-state-store'
 import { wecomConnectorOn } from './wecom-switch'
 import { WecomWsManager, type WecomAck } from './wecom-ws-manager'
@@ -267,11 +268,23 @@ export class WecomHostService {
     if (!target) {
       return { ok: false, error: 'invalid_ref' }
     }
-    const ack = await runtime.manager.send('aibot_send_msg', {
-      ...target,
-      msgtype: 'markdown',
-      markdown: { content: fitWecomMarkdown(content) }
-    })
+    // One-off posts spend the same per-conversation budget as replies, so they queue on the bucket.
+    let ack: WecomAck | null
+    try {
+      ack = await runtime.bridge.throttle.send(externalId, () =>
+        runtime.manager.send('aibot_send_msg', {
+          ...target,
+          msgtype: 'markdown',
+          markdown: { content: fitWecomMarkdown(content) }
+        })
+      )
+    } catch (error) {
+      if (!(error instanceof WecomSendOverflowError)) {
+        throw error
+      }
+      console.warn(`[wecom-host] post dropped, chat rate budget full: ${externalId}`)
+      return { ok: false, error: 'wecom_rate_limited' }
+    }
     if (!ack) {
       return { ok: false, error: 'wecom_offline' }
     }

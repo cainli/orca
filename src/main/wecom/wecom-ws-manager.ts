@@ -25,8 +25,20 @@ export type WecomWsManagerOptions = {
 const INITIAL_RECONNECT_DELAY_MS = 1_000
 const MAX_RECONNECT_DELAY_MS = 60_000
 const ACK_TIMEOUT_MS = 10_000
+// Bots of one chat that retry on the same beat kick each other off again; a bot-id-derived offset
+// staggers where each bot's backoff starts.
+const RECONNECT_STAGGER_MS = 3_000
 // The server drops silent sockets; three unanswered pings mean ours is already gone.
 const MAX_MISSED_PINGS = 3
+
+/** A stable 0-3s offset from the bot id: the same bot staggers the same way every reconnect. */
+export const wecomReconnectStaggerMs = (botId: string): number => {
+  let hash = 0
+  for (let index = 0; index < botId.length; index += 1) {
+    hash = (hash * 31 + botId.charCodeAt(index)) >>> 0
+  }
+  return hash % RECONNECT_STAGGER_MS
+}
 
 type PendingAck = { timer: ReturnType<typeof setTimeout>; resolve: (ack: WecomAck | null) => void }
 
@@ -35,11 +47,15 @@ export class WecomWsManager {
   private readonly pendingAcks = new Map<string, PendingAck>()
   private pingTimer: ReturnType<typeof setInterval> | null = null
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null
-  private reconnectDelayMs = INITIAL_RECONNECT_DELAY_MS
+  private readonly staggerMs: number
+  private reconnectDelayMs: number
   private missedPings = 0
   private stopped = false
 
-  constructor(private readonly options: WecomWsManagerOptions) {}
+  constructor(private readonly options: WecomWsManagerOptions) {
+    this.staggerMs = wecomReconnectStaggerMs(options.botId)
+    this.reconnectDelayMs = INITIAL_RECONNECT_DELAY_MS + this.staggerMs
+  }
 
   start(): void {
     this.stopped = false
@@ -116,7 +132,7 @@ export class WecomWsManager {
     this.options.onSubscribeResult?.(ack)
     if (ack && ack.errcode === 0) {
       // Frequency-protected server-side: subscribe once per connection, never in a retry loop.
-      this.reconnectDelayMs = INITIAL_RECONNECT_DELAY_MS
+      this.reconnectDelayMs = INITIAL_RECONNECT_DELAY_MS + this.staggerMs
       this.missedPings = 0
       this.options.onStateChange(true)
       this.pingTimer = setInterval(() => void this.ping(), WECOM_PING_INTERVAL_MS)

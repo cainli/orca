@@ -146,8 +146,8 @@ async function sendNotice(send: WecomSendFrame, externalId: string, text: string
     ...target,
     msgtype: 'markdown',
     markdown: { content: text }
-  })
+  }).catch(() => null)
   if (!ack || ack.errcode !== 0) {
-    console.warn('[wecom-bridge] notice was not delivered', ack?.errmsg ?? 'offline')
+    console.warn('[wecom-bridge] notice was not delivered', ack?.errmsg ?? 'offline or dropped')
   }
 }

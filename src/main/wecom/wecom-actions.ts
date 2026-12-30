@@ -294,6 +294,14 @@ async function post(
       message: 'The WeCom connection dropped before the post. Nothing sent.'
     }
   }
+  if (sent.error === 'wecom_rate_limited') {
+    return {
+      ok: false,
+      refusal: 'post_refused',
+      message:
+        'This chat is over its WeCom per-minute budget and the post queue is full; nothing sent. Try again shortly.'
+    }
+  }
   return {
     ok: false,
     refusal: 'post_refused',

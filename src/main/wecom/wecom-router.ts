@@ -155,6 +155,7 @@ export class WecomRouter {
       console.warn('[wecom-router] the platform reported this bot disconnected elsewhere')
       this.deps.onDisconnected()
     }
+    // feedback_event (read state, reactions) needs no answer and stays silent on purpose.
   }
 
   /** The pairing command counts only in a single chat, where nobody else reads the code. */

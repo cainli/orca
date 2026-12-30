@@ -30,6 +30,7 @@ import {
 import { downloadWecomMedia } from './wecom-inbound-media'
 import { uploadWecomMedia } from './wecom-outbound-media'
 import { WecomReplyDrainer, type WecomSendFrame } from './wecom-reply-drainer'
+import { WecomSendThrottle, WecomSendOverflowError } from './wecom-send-throttle'
 import {
   postWecomPromptCard,
   retireWecomPromptCards,
@@ -123,6 +124,8 @@ const WECOM_ATTACHMENT_ADAPTER: PlatformAttachmentAdapter<readonly WecomInboundM
 export class WecomBridge {
   private readonly deps: WecomBridgeCore
   private readonly drainer: WecomReplyDrainer
+  /** The send budget every chat message of this bot shares; host one-off posts route through it too. */
+  readonly throttle = new WecomSendThrottle()
   /** This turn's inbound callback req_id, remembered until its turn starts (and its stream arms). */
   private readonly pendingReqs = new Map<string, { reqId: string; at: number }>()
   private readonly streams = new Map<string, StreamState>()
@@ -133,6 +136,7 @@ export class WecomBridge {
     this.deps = deps
     this.drainer = new WecomReplyDrainer({
       send: deps.send,
+      throttle: this.throttle,
       account: deps.replyAccount,
       replyJournal: deps.replyJournal,
       getBotName: deps.getBotName,
@@ -142,6 +146,7 @@ export class WecomBridge {
 
   stop(): void {
     this.drainer.stop()
+    this.throttle.clear()
     this.pendingReqs.clear()
     this.streams.clear()
     this.promptCards.clear()
@@ -193,12 +198,14 @@ export class WecomBridge {
           filename: file.name,
           type: file.isImage ? 'image' : 'file'
         })
-        const ack = await this.deps.send('aibot_send_msg', {
-          ...target,
-          msgtype: file.isImage ? 'image' : 'file',
-          ...(file.isImage ? { image: { media_id: mediaId } } : { file: { media_id: mediaId } }),
-          uuid: `${uuidPrefix}:${index}`
-        })
+        const ack = await this.throttle.send(externalId, () =>
+          this.deps.send('aibot_send_msg', {
+            ...target,
+            msgtype: file.isImage ? 'image' : 'file',
+            ...(file.isImage ? { image: { media_id: mediaId } } : { file: { media_id: mediaId } }),
+            uuid: `${uuidPrefix}:${index}`
+          })
+        )
         if (!ack) {
           return { sent: index, failed: 'unknown_outcome' }
         }
@@ -211,6 +218,9 @@ export class WecomBridge {
         }
       } catch (error) {
         console.warn('[wecom-bridge] file send failed', error)
+        if (error instanceof WecomSendOverflowError) {
+          return { sent: index, failed: 'rejected', failedDetail: 'chat rate budget full' }
+        }
         return {
           sent: index,
           failed: 'unreachable',
@@ -292,14 +302,30 @@ export class WecomBridge {
     if (!target) {
       return
     }
-    const ack = await this.deps.send('aibot_send_msg', {
-      ...target,
-      msgtype: 'markdown',
-      markdown: { content: text }
-    })
+    const ack = await this.throttle
+      .send(externalId, () =>
+        this.deps.send('aibot_send_msg', {
+          ...target,
+          msgtype: 'markdown',
+          markdown: { content: text }
+        })
+      )
+      .catch(() => null)
     if (!ack || ack.errcode !== 0) {
-      console.warn('[wecom-bridge] attachment notice was not delivered', ack?.errmsg ?? 'offline')
+      console.warn(
+        '[wecom-bridge] attachment notice was not delivered',
+        ack?.errmsg ?? 'offline or dropped'
+      )
     }
+  }
+
+  /** A send frame for one conversation: chat messages queue on its bucket, respond-window frames
+   *  (same req_id updates) pass untouched. */
+  private chatFrameFor(externalId: string): WecomSendFrame {
+    return (cmd, body, timeoutMs) =>
+      cmd === 'aibot_send_msg'
+        ? this.throttle.send(externalId, () => this.deps.send(cmd, body, timeoutMs))
+        : this.deps.send(cmd, body, timeoutMs)
   }
 
   /** The host's single seam watch routes each event here, by the conversation's bot prefix. */
@@ -316,9 +342,10 @@ export class WecomBridge {
     }
     // Prompts and their retirement are the cards' own events; a turn-ended that retired none still
     // falls through to its reply drain.
+    const chatSend = this.chatFrameFor(externalId)
     const handled = await this.promptCards.handle(event, {
-      post: (prompt) => postWecomPromptCard(this.deps.send, externalId, prompt),
-      retire: (cards, why) => retireWecomPromptCards(this.deps.send, cards, why),
+      post: (prompt) => postWecomPromptCard(chatSend, externalId, prompt),
+      retire: (cards, why) => retireWecomPromptCards(chatSend, cards, why),
       onShown: (promptId) =>
         this.deps.seam()?.promptShown({ source: 'wecom', externalId }, promptId)
     })
