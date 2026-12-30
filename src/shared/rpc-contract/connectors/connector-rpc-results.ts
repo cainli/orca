@@ -37,6 +37,11 @@ import type {
   ConnectorLinearState
 } from '#shared/connector-bot-linear-contract'
 import type {
+  ConnectorWecomConnectResult,
+  ConnectorWecomDiagnosticsResult,
+  ConnectorWecomState
+} from '#shared/connector-bot-wecom-contract'
+import type {
   BotSlackResult,
   ConnectorBotSlackHandOffResponse,
   ConnectorBotSlackMembersResponse,
@@ -194,6 +199,10 @@ export type ConnectorRpcResults = {
   'bots.telegram.retry': BotSlackResult<undefined>
   'bots.telegram.startPairing': BotSlackResult<ConnectorTelegramPairingStartResult>
   'bots.telegram.state': BotSlackResult<ConnectorTelegramState>
+  'bots.wecom.connect': BotSlackResult<ConnectorWecomConnectResult>
+  'bots.wecom.disconnect': BotSlackResult<undefined>
+  'bots.wecom.exportDiagnostics': BotSlackResult<ConnectorWecomDiagnosticsResult>
+  'bots.wecom.state': BotSlackResult<ConnectorWecomState>
   'connector.leaveThread': { ok: true; already?: true }
   'connector.postOwner': {
     status: 'queued'

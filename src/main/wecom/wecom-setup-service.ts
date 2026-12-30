@@ -5,7 +5,8 @@ import {
   type ConnectorWecomBotStatus,
   type ConnectorWecomConnectResult
 } from '../../shared/connector-bot-wecom-contract'
-import type { WecomBotCredentialInput } from './wecom-credential-store'
+import type { LocalConnectorSetupRecovery } from '../connector-cloud/local-connector-host-rpc'
+import type { WecomBotCredential } from './wecom-credential-store'
 import type { WecomHostService } from './wecom-host-service'
 
 type UpdateBotRecord = (
@@ -13,9 +14,10 @@ type UpdateBotRecord = (
   updater: (saved: Bot) => { wecomBots: NonNullable<Bot['wecomBots']> }
 ) => Promise<unknown>
 
-export type WecomCredentialRecovery = {
-  overwriteAndStart: (cred: WecomBotCredentialInput) => Promise<WecomHostService>
-}
+export type WecomCredentialRecovery = LocalConnectorSetupRecovery<
+  WecomHostService,
+  WecomBotCredential
+>
 
 export async function saveAndConnectWecomBot(
   initialHost: WecomHostService | null,
@@ -43,7 +45,8 @@ export async function saveAndConnectWecomBot(
     (await recovery!.overwriteAndStart({
       botId: input.wecomBotId,
       secret: input.secret,
-      orcaBotId: input.botId
+      orcaBotId: input.botId,
+      updatedAt: new Date().toISOString()
     }))
   const cred = await host.credentialStore.saveBot({
     botId: input.wecomBotId,
