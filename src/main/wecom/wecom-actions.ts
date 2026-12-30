@@ -13,7 +13,8 @@ import {
   type LocalActionContext,
   type LocalChatActionRuntime,
   type LocalChatActions,
-  type LocalResultPlace
+  type LocalResultPlace,
+  type LocalResultPlaces
 } from '../local-connectors/chat-actions'
 import { localLinksState } from '../local-connectors/local-links-state'
 import { parseWecomConversationExternalId } from './wecom-conversation'
@@ -81,6 +82,11 @@ export async function wecomResultPlace(
 
 export const wecomChatActions: LocalChatActions = {
   source: 'wecom',
+
+  // The long connection has no group listing; result places stay with the owner DMs users pair.
+  async resultPlaces(): Promise<LocalResultPlaces> {
+    return { places: [], state: 'complete' }
+  },
 
   async places(bot: Bot): Promise<BotConnectorWorkspace[]> {
     return botWecomBots(bot).map((link) => ({
