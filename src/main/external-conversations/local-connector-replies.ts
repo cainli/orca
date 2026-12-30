@@ -36,6 +36,7 @@ import {
   larkReplyAccount,
   parseLarkConversationExternalId
 } from '../lark/lark-message-text'
+import { parseWecomConversationExternalId, wecomReplyAccount } from '../wecom/wecom-conversation'
 import { enqueueLocalFilledReply } from '../local-connectors/disconnect-replies'
 
 type Filled = JournalConnectorReplyRow & { fill: NonNullable<JournalConnectorReplyRow['fill']> }
@@ -148,6 +149,8 @@ const LOCAL_REPLY_ACCOUNTS: Record<LocalChatAppSource, (externalId: string) => s
     const parsed = parseLarkConversationExternalId(id)
     return parsed ? larkReplyAccount(parsed.appId) : null
   },
+  // One account for phase 1: the externalId carries no bot id, and one host service drains it.
+  wecom: (id) => (parseWecomConversationExternalId(id) ? wecomReplyAccount() : null),
   // A binding's conversation id is its outbox account.
   imessage: (id) => (id.startsWith('imessage:') ? id : null),
   // Switched off, nobody would ever send what is written for them.

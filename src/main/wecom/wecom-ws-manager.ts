@@ -58,11 +58,20 @@ export class WecomWsManager {
     body?: unknown,
     timeoutMs = ACK_TIMEOUT_MS
   ): Promise<WecomAck | null> {
+    return this.sendWithReqId(cmd, newReqId(), body, timeoutMs)
+  }
+
+  /** Sends with a caller's req_id: respond/welcome frames carry an inbound callback's req_id through. */
+  sendWithReqId(
+    cmd: WecomOutbound['cmd'],
+    reqId: string,
+    body?: unknown,
+    timeoutMs = ACK_TIMEOUT_MS
+  ): Promise<WecomAck | null> {
     const ws = this.ws
     if (!ws || ws.readyState !== WebSocket.OPEN) {
       return Promise.resolve(null)
     }
-    const reqId = newReqId()
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
         this.pendingAcks.delete(reqId)
