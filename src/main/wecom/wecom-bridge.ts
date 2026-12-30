@@ -8,7 +8,6 @@ import type {
 import type { ConnectorStartInput } from '../external-conversations/external-conversation-types'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
-import { rewatchLocal } from '../external-conversations/external-conversation-watch-audiences'
 import { deliverLocalMessage } from '../external-conversations/local-connector-admission'
 import {
   parseWecomConversationExternalId,
@@ -31,51 +30,41 @@ export type WecomRespondFrame = (
   timeoutMs?: number
 ) => Promise<WecomAck | null>
 
-export type WecomBridgeDeps = {
+type WecomBridgeCore = {
+  /** The outbox bucket this bot's replies drain under: `wecom:<wecomBotId>`. */
+  replyAccount: string
   seam: () => ExternalConversationSeam | null
   host: () => ExternalConversationHost
   getBot: () => Bot | null
   send: WecomSendFrame
   /** Respond frames must carry the inbound callback's req_id, or the platform cannot place them. */
   sendWithReqId: WecomRespondFrame
-  /** The live WeCom bot, whose id buckets this bridge's reply outbox rows. */
-  wecomBotId: () => string | null
   replyJournal?: () => ConnectorReplyJournal | null
   getBotName?: () => string | undefined
   retryBaseMs?: number
 }
 
-export class WecomBridge {
-  private readonly deps: WecomBridgeDeps
-  private readonly drainer: WecomReplyDrainer
-  private unwatch: (() => void) | null = null
+export type WecomBridgeDeps = Omit<WecomBridgeCore, 'replyAccount'> & {
+  /** This bridge's WeCom bot, one instance per connected link. */
+  wecomBotId: string
+}
 
-  constructor(deps: WecomBridgeDeps) {
+export class WecomBridge {
+  private readonly deps: WecomBridgeCore
+  private readonly drainer: WecomReplyDrainer
+
+  constructor(deps: WecomBridgeCore) {
     this.deps = deps
     this.drainer = new WecomReplyDrainer({
       send: deps.send,
-      wecomBotId: deps.wecomBotId,
+      account: deps.replyAccount,
       replyJournal: deps.replyJournal,
       getBotName: deps.getBotName,
       retryBaseMs: deps.retryBaseMs
     })
   }
 
-  /** `replay`: the bot just connected, so watch afresh (before releasing the old watch). */
-  startWatching(replay = false): void {
-    const seam = this.unwatch && !replay ? null : this.deps.seam()
-    if (seam) {
-      this.unwatch = rewatchLocal(seam, this.deps.host(), this.unwatch, (event) => {
-        void this.handleSeamEvent(event).catch((err: unknown) =>
-          console.warn('[wecom-bridge] seam event error', err)
-        )
-      })
-    }
-  }
-
   stop(): void {
-    this.unwatch?.()
-    this.unwatch = null
     this.drainer.stop()
   }
 
@@ -122,7 +111,6 @@ export class WecomBridge {
     if (!place) {
       return
     }
-    this.startWatching()
     void this.respondText(target.callbackReqId, WORKING_HINT)
     const input: ConnectorStartInput = {
       agent: bot.agent,
@@ -138,21 +126,27 @@ export class WecomBridge {
         text: target.text,
         context: []
       },
-      reply: { account: wecomReplyAccount(this.deps.wecomBotId()) }
+      reply: { account: this.deps.replyAccount }
     }
     await deliverLocalMessage(seam, this.deps.host(), key, deliveryId, input)
   }
 
-  private async handleSeamEvent(event: ConversationSnapshot | ConversationEvent): Promise<void> {
+  /** The host's single seam watch routes each event here, by the conversation's bot prefix. */
+  async handleSeamEvent(event: ConversationSnapshot | ConversationEvent): Promise<void> {
     if (event.kind === 'snapshot') {
       return
     }
     if (event.conversation.source !== 'wecom') {
       return
     }
-    // Phase 1 posts only the finished reply; prompts and mid-turn activity stay inside Orca.
+    // Phase 2 posts only the finished reply; prompts and mid-turn activity stay inside Orca.
     if (event.kind === 'turn-ended') {
       await this.drainer.drain()
     }
   }
+}
+
+/** One bot's bridge: its reply rows bucket under `wecom:<botId>` and drain by themselves. */
+export function createWecomBridge(deps: WecomBridgeDeps): WecomBridge {
+  return new WecomBridge({ ...deps, replyAccount: wecomReplyAccount(deps.wecomBotId) })
 }

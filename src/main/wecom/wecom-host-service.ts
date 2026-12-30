@@ -1,6 +1,6 @@
 // Host lifecycle coordinator for WeCom smart bots: runs on Desktop and paired orca serve / orcad.
-// Single bridge (and with it one reply drainer), one router, one live ws manager — the reply outbox
-// account is constant 'wecom', so a second live bot could not have its replies drained.
+// Every configured bot runs its own runtime — connection, router, bridge and reply drainer — so the
+// bots answer in parallel and each drains its own `wecom:<botId>` outbox bucket.
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import type { Bot } from '#shared/bot-types'
@@ -8,21 +8,43 @@ import { botWecomBots } from '#shared/bot-types'
 import { BOT_WECOM_OFF, type ConnectorWecomBotStatus } from '#shared/connector-bot-wecom-contract'
 import { createLocalReplyBinding } from '../local-connectors/disconnect-replies'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
+import type {
+  ConversationEvent,
+  ConversationSnapshot
+} from '../external-conversations/external-conversation-events'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
+import { rewatchLocal } from '../external-conversations/external-conversation-watch-audiences'
 import {
   defaultWecomCredentialStorePath,
   WecomCredentialStore,
   type WecomBotCredential
 } from './wecom-credential-store'
-import { fitWecomMarkdown, wecomReplyAccount, wecomSendTargetOf } from './wecom-conversation'
-import { WecomBridge } from './wecom-bridge'
+import {
+  fitWecomMarkdown,
+  parseWecomConversationExternalId,
+  wecomReplyAccount,
+  wecomSendTargetOf
+} from './wecom-conversation'
+import { createWecomBridge, type WecomBridge } from './wecom-bridge'
 import { WecomRouter } from './wecom-router'
 import { WecomStateStore } from './wecom-state-store'
 import { wecomConnectorOn } from './wecom-switch'
 import { WecomWsManager, type WecomAck } from './wecom-ws-manager'
 
 const SUBSCRIBE_BUDGET_MS = 15_000
+
+/** Everything one WeCom bot link runs: its own connection, router, bridge and reply drainer. */
+type BotRuntime = {
+  wecomBotId: string
+  orcaBotId: string
+  cred: WecomBotCredential
+  manager: WecomWsManager
+  router: WecomRouter
+  bridge: WecomBridge
+  bindingId: string
+  connected: boolean
+}
 
 export type WecomConnectVerdict =
   | { connected: true }
@@ -57,17 +79,13 @@ export type WecomHostServiceDeps = {
 export class WecomHostService {
   readonly credentialStore: WecomCredentialStore
   readonly stateStore: WecomStateStore
-  readonly bridge: WecomBridge
-  /** One router per active WeCom bot link; rebuilt only when the active bot changes. */
-  router: WecomRouter | null = null
-  /** The live bot's connection, built per bot link and never shared across bots. */
-  manager: WecomWsManager | null = null
+  /** One runtime per connected WeCom bot, keyed by the bot's WeCom id. */
+  private readonly runtimes = new Map<string, BotRuntime>()
   private readonly isEnabled: () => boolean
   private readonly replies = createLocalReplyBinding('wecom', () => this.deps.replyJournal)
-  private readonly subscribeWaiters = new Set<(ack: WecomAck | null) => void>()
-  private activeCred: { cred: WecomBotCredential; orcaBotId: string } | null = null
-  private activeConnected = false
-  private bindingId: string | null = null
+  private readonly subscribeWaiters = new Map<string, Set<(ack: WecomAck | null) => void>>()
+  /** The one seam watch every bot shares; each event routes to its bot's bridge. */
+  private unwatch: (() => void) | null = null
   private stateLoaded = false
   private started = false
   private closed = false
@@ -79,21 +97,6 @@ export class WecomHostService {
       new WecomCredentialStore(defaultWecomCredentialStorePath(deps.userDataPath))
     this.stateStore =
       deps.stateStore ?? new WecomStateStore(join(deps.userDataPath, 'wecom-state.json'))
-    this.bridge = new WecomBridge({
-      seam: deps.seam,
-      host: deps.host,
-      getBot: () => this.activeOrcaBot(),
-      send: (cmd, body, timeoutMs) =>
-        this.manager ? this.manager.send(cmd, body, timeoutMs) : Promise.resolve(null),
-      sendWithReqId: (cmd, reqId, body, timeoutMs) =>
-        this.manager
-          ? this.manager.sendWithReqId(cmd, reqId, body, timeoutMs)
-          : Promise.resolve(null),
-      wecomBotId: () => this.activeCred?.cred.botId ?? null,
-      replyJournal: this.replies.journal,
-      getBotName: () => this.activeOrcaBot()?.name,
-      retryBaseMs: deps.outboxRetryBaseMs
-    })
   }
 
   async start(): Promise<void> {
@@ -114,17 +117,24 @@ export class WecomHostService {
       if (!bot || !validBotIds.has(bot.id)) {
         continue
       }
+      // Every configured bot connects; one that fails stays offline and holds no other back.
       const verdict = await this.connectBot(cred, bot.id)
-      // One live bot: the first configured link that subscribes wins, the rest stay idle.
-      if (verdict.connected) {
-        break
+      if (!verdict.connected) {
+        console.warn(
+          '[wecom-host] bot did not connect',
+          cred.botId,
+          verdict.error ?? verdict.reason
+        )
       }
     }
   }
 
   stop(): void {
     this.started = false
-    this.teardownActive()
+    // Map iteration tolerates teardownBot's deletions, so no snapshot copy is needed.
+    for (const wecomBotId of this.runtimes.keys()) {
+      this.teardownBot(wecomBotId)
+    }
     this.replies.clear()
     if (!this.closed) {
       this.closed = true
@@ -132,10 +142,13 @@ export class WecomHostService {
     }
   }
 
-  /** Wakes the outbox drainer after the shared journal fills WeCom reply rows. */
+  /** Wakes every bot's drainer after the shared journal fills WeCom reply rows. */
   repliesFilled(): void {
-    if (this.isEnabled()) {
-      void this.bridge.drainReplies()
+    if (!this.isEnabled()) {
+      return
+    }
+    for (const runtime of this.runtimes.values()) {
+      void runtime.bridge.drainReplies()
     }
   }
 
@@ -152,39 +165,15 @@ export class WecomHostService {
       this.stateLoaded = true
       await this.stateStore.load()
     }
-    if (this.activeCred && this.activeCred.cred.botId !== cred.botId) {
-      this.teardownActive()
-    }
-    if (!this.router) {
-      this.router = this.createRouter(cred, orcaBotId)
-    }
-    this.activeCred = { cred, orcaBotId }
-    this.activeConnected = false
-    this.manager?.stop()
-    this.bindingId = randomUUID()
-    this.replies.bind(wecomReplyAccount(cred.botId), this.bindingId)
-    this.manager = new WecomWsManager({
-      botId: cred.botId,
-      secret: cred.secret,
-      onEvent: (frame) => {
-        // The wire union's ack member carries `cmd: string`, so narrowing goes through `body`.
-        if ('body' in frame && frame.cmd === 'aibot_msg_callback') {
-          this.router?.handleMessage(frame.body, frame.headers.req_id)
-        } else if ('body' in frame && frame.cmd === 'aibot_event_callback') {
-          this.router?.handleEvent(frame.body, frame.headers.req_id)
-        }
-      },
-      onStateChange: (connected) => this.handleConnectionState(cred.botId, connected),
-      onSubscribeResult: (ack) => this.resolveSubscribeWaiters(ack)
-    })
-    this.manager.start()
+    const runtime = await this.startBotRuntime(cred, orcaBotId)
     const verdict = await this.waitSubscribeVerdict(
+      cred.botId,
       this.deps.subscribeBudgetMs ?? SUBSCRIBE_BUDGET_MS
     )
     if (verdict.connected) {
-      const link = this.activeLink(cred.botId)
+      const link = this.linkOf(cred.botId)
       if (!link?.ownerUserId) {
-        this.router?.ensurePairingCode()
+        runtime.router.ensurePairingCode()
       }
     } else {
       this.stateStore.updateBot(cred.botId, {
@@ -200,9 +189,7 @@ export class WecomHostService {
     wecomBotId: string,
     options: { deleteCredentials?: boolean } = {}
   ): Promise<void> {
-    if (this.activeCred?.cred.botId === wecomBotId) {
-      this.teardownActive()
-    }
+    this.teardownBot(wecomBotId)
     await this.replies.runWithDiscard(wecomReplyAccount(wecomBotId), async () => {
       if (options.deleteCredentials) {
         await this.credentialStore.deleteBot(wecomBotId)
@@ -229,15 +216,15 @@ export class WecomHostService {
       }
       for (const link of botWecomBots(bot)) {
         const saved = this.stateStore.getBot(link.botId)
-        const live = this.activeCred?.cred.botId === link.botId
-        const pairingCode = live ? this.router?.getActivePairingCode() : undefined
+        const runtime = this.runtimes.get(link.botId)
+        const pairingCode = runtime?.router.getActivePairingCode()
         states.push({
           wecomBotId: link.botId,
           botId: bot.id,
           ...(link.botName ? { botName: link.botName } : {}),
           ...(link.corpName ? { corpName: link.corpName } : {}),
           ...(link.ownerUserId ? { ownerUserId: link.ownerUserId } : {}),
-          connected: live ? this.activeConnected : (saved?.connected ?? false),
+          connected: runtime ? runtime.connected : (saved?.connected ?? false),
           ...(link.connectedAt ? { connectedAt: link.connectedAt } : {}),
           ...(saved?.lastError ? { lastError: saved.lastError } : {}),
           ...(pairingCode ? { pairingCode } : {}),
@@ -254,15 +241,15 @@ export class WecomHostService {
     externalId: string,
     content: string
   ): Promise<{ ok: true } | { ok: false; error: string }> {
-    const manager = this.activeCred?.cred.botId === wecomBotId ? this.manager : null
-    if (!manager || !this.activeConnected) {
+    const runtime = this.runtimes.get(wecomBotId)
+    if (!runtime || !runtime.connected) {
       return { ok: false, error: 'not_connected' }
     }
     const target = wecomSendTargetOf(externalId)
     if (!target) {
       return { ok: false, error: 'invalid_ref' }
     }
-    const ack = await manager.send('aibot_send_msg', {
+    const ack = await runtime.manager.send('aibot_send_msg', {
       ...target,
       msgtype: 'markdown',
       markdown: { content: fitWecomMarkdown(content) }
@@ -275,18 +262,85 @@ export class WecomHostService {
       : { ok: false, error: `wecom_send_refused_${ack.errcode}` }
   }
 
-  get activeWecomBotId(): string | null {
-    return this.activeCred?.cred.botId ?? null
+  /** Builds one bot's connection stack, replacing any previous runtime for the same bot. */
+  private startBotRuntime(cred: WecomBotCredential, orcaBotId: string): BotRuntime {
+    const previous = this.runtimes.get(cred.botId)
+    // The router carries in-flight admissions, so a reconnect of the same bot keeps it.
+    const router =
+      previous && previous.orcaBotId === orcaBotId
+        ? previous.router
+        : this.createRouter(cred, orcaBotId)
+    if (previous && previous.router !== router) {
+      previous.router.clearBotMemory()
+    }
+    previous?.manager.stop()
+    previous?.bridge.stop()
+    const bindingId = randomUUID()
+    this.replies.bind(wecomReplyAccount(cred.botId), bindingId)
+    const orcaBot = () => this.deps.getBots().find((b) => b.id === orcaBotId) ?? null
+    const manager = new WecomWsManager({
+      botId: cred.botId,
+      secret: cred.secret,
+      onEvent: (frame) => {
+        // The wire union's ack member carries `cmd: string`, so narrowing goes through `body`.
+        if ('body' in frame && frame.cmd === 'aibot_msg_callback') {
+          router.handleMessage(frame.body, frame.headers.req_id)
+        } else if ('body' in frame && frame.cmd === 'aibot_event_callback') {
+          router.handleEvent(frame.body, frame.headers.req_id)
+        }
+      },
+      onStateChange: (connected) => this.handleConnectionState(cred.botId, connected),
+      onSubscribeResult: (ack) => this.resolveSubscribeWaiters(cred.botId, ack)
+    })
+    const runtime: BotRuntime = {
+      wecomBotId: cred.botId,
+      orcaBotId,
+      cred,
+      manager,
+      router,
+      bridge: createWecomBridge({
+        wecomBotId: cred.botId,
+        seam: this.deps.seam,
+        host: this.deps.host,
+        getBot: orcaBot,
+        send: (cmd, body, timeoutMs) => manager.send(cmd, body, timeoutMs),
+        sendWithReqId: (cmd, reqId, body, timeoutMs) =>
+          manager.sendWithReqId(cmd, reqId, body, timeoutMs),
+        replyJournal: this.replies.journal,
+        getBotName: () => orcaBot()?.name,
+        retryBaseMs: this.deps.outboxRetryBaseMs
+      }),
+      bindingId,
+      connected: false
+    }
+    this.runtimes.set(cred.botId, runtime)
+    manager.start()
+    return runtime
   }
 
-  private activeOrcaBot = (): Bot | null => {
-    const botId = this.activeCred?.orcaBotId
-    return botId ? (this.deps.getBots().find((b) => b.id === botId) ?? null) : null
+  /** One seam watch for all bots: each event routes to its own bot's bridge by the id prefix. */
+  private watchSeam(): void {
+    const seam = this.deps.seam()
+    if (!seam) {
+      return
+    }
+    this.unwatch = rewatchLocal(seam, this.deps.host(), this.unwatch, (event) => {
+      void this.routeSeamEvent(event).catch((err: unknown) =>
+        console.warn('[wecom-host] seam event error', err)
+      )
+    })
   }
 
-  private activeLink(wecomBotId: string) {
-    const bot = this.activeOrcaBot()
-    return bot ? botWecomBots(bot).find((link) => link.botId === wecomBotId) : undefined
+  private async routeSeamEvent(event: ConversationSnapshot | ConversationEvent): Promise<void> {
+    if (event.kind === 'snapshot' || event.conversation.source !== 'wecom') {
+      return
+    }
+    const parsed = parseWecomConversationExternalId(event.conversation.externalId)
+    const runtime = parsed?.botId
+      ? this.runtimes.get(parsed.botId)
+      : // A legacy bot-less conversation belongs to whichever bot is live.
+        [...this.runtimes.values()].find((candidate) => candidate.connected)
+    await runtime?.bridge.handleSeamEvent(event)
   }
 
   private resolveOrcaBot(cred: WecomBotCredential): Bot | null {
@@ -298,15 +352,30 @@ export class WecomHostService {
     )
   }
 
+  /** The bot-record link for a WeCom bot id, from whichever Orca bot holds it. */
+  private linkOf(wecomBotId: string) {
+    for (const bot of this.deps.getBots()) {
+      const link = botWecomBots(bot).find((entry) => entry.botId === wecomBotId)
+      if (link) {
+        return link
+      }
+    }
+    return undefined
+  }
+
   private createRouter(cred: WecomBotCredential, orcaBotId: string): WecomRouter {
     return new WecomRouter({
       botId: cred.botId,
       getBot: () => this.deps.getBots().find((b) => b.id === orcaBotId) ?? null,
-      getOwnerUserId: () => this.activeLink(cred.botId)?.ownerUserId,
-      respondText: (reqId, text) => this.bridge.respondText(reqId, text),
+      getOwnerUserId: () => this.linkOf(cred.botId)?.ownerUserId,
+      respondText: (reqId, text) =>
+        this.runtimes.get(cred.botId)?.bridge.respondText(reqId, text) ?? Promise.resolve(null),
       onOwnerPaired: (ownerUserId) => this.completeOwnerPairing(cred, orcaBotId, ownerUserId),
-      onMessage: (target) => void this.bridge.dispatchInbound(target),
-      onEnterChat: (_event, reqId) => this.bridge.handleEnterChat(reqId),
+      onMessage: (target) => {
+        this.watchSeam()
+        void this.runtimes.get(cred.botId)?.bridge.dispatchInbound(target)
+      },
+      onEnterChat: (_event, reqId) => this.runtimes.get(cred.botId)?.bridge.handleEnterChat(reqId),
       onDisconnected: () => {
         this.stateStore.updateBot(cred.botId, {
           connected: false,
@@ -323,27 +392,31 @@ export class WecomHostService {
     orcaBotId: string,
     ownerUserId: string
   ): Promise<void> {
-    this.router?.clearPairingCode()
+    this.runtimes.get(cred.botId)?.router.clearPairingCode()
     await this.deps.onOwnerPaired?.(orcaBotId, cred.botId, ownerUserId)
     this.deps.onStateChanged?.()
   }
 
   private handleConnectionState(wecomBotId: string, connected: boolean): void {
-    this.activeConnected = connected
+    const runtime = this.runtimes.get(wecomBotId)
+    if (!runtime) {
+      return
+    }
+    runtime.connected = connected
     this.stateStore.updateBot(wecomBotId, { connected })
     if (connected) {
-      this.bridge.startWatching(true)
-      void this.bridge.drainReplies()
+      this.watchSeam()
+      void runtime.bridge.drainReplies()
     }
     this.deps.onStateChanged?.()
   }
 
-  private resolveSubscribeWaiters = (ack: WecomAck | null): void => {
-    for (const waiter of this.subscribeWaiters) {
+  private resolveSubscribeWaiters = (wecomBotId: string, ack: WecomAck | null): void => {
+    for (const waiter of this.subscribeWaiters.get(wecomBotId) ?? []) {
       waiter(ack)
     }
-    if (ack && ack.errcode !== 0 && this.activeCred) {
-      this.stateStore.updateBot(this.activeCred.cred.botId, {
+    if (ack && ack.errcode !== 0) {
+      this.stateStore.updateBot(wecomBotId, {
         connected: false,
         lastError: `subscribe_refused_${ack.errcode}`
       })
@@ -351,11 +424,13 @@ export class WecomHostService {
     }
   }
 
-  private waitSubscribeVerdict(budgetMs: number): Promise<WecomConnectVerdict> {
+  private waitSubscribeVerdict(wecomBotId: string, budgetMs: number): Promise<WecomConnectVerdict> {
     return new Promise((resolve) => {
+      const waiters = this.subscribeWaiters.get(wecomBotId) ?? new Set()
+      this.subscribeWaiters.set(wecomBotId, waiters)
       const settle = (verdict: WecomConnectVerdict) => {
         clearTimeout(budget)
-        this.subscribeWaiters.delete(waiter)
+        waiters.delete(waiter)
         resolve(verdict)
       }
       // No ack is not a verdict: the frame timed out and the manager reconnects, so keep waiting.
@@ -374,17 +449,23 @@ export class WecomHostService {
         budgetMs
       )
       budget.unref?.()
-      this.subscribeWaiters.add(waiter)
+      waiters.add(waiter)
     })
   }
 
-  private teardownActive(): void {
-    this.manager?.stop()
-    this.manager = null
-    this.activeCred = null
-    this.activeConnected = false
-    this.router?.clearBotMemory()
-    this.router = null
-    this.bridge.stop()
+  private teardownBot(wecomBotId: string): void {
+    const runtime = this.runtimes.get(wecomBotId)
+    if (!runtime) {
+      return
+    }
+    // Gone from the map first, so the manager's final state callback sees no stale runtime.
+    this.runtimes.delete(wecomBotId)
+    runtime.manager.stop()
+    runtime.bridge.stop()
+    runtime.router.clearBotMemory()
+    if (this.runtimes.size === 0) {
+      this.unwatch?.()
+      this.unwatch = null
+    }
   }
 }

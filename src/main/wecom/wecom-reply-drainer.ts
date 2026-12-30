@@ -9,7 +9,7 @@ import {
   drainLocalReplies,
   localReplyText
 } from '../external-conversations/local-connector-replies'
-import { fitWecomMarkdown, wecomReplyAccount, wecomSendTargetOf } from './wecom-conversation'
+import { fitWecomMarkdown, wecomSendTargetOf } from './wecom-conversation'
 import type { WecomAck } from './wecom-ws-manager'
 import type { WecomOutbound } from './wecom-protocol'
 
@@ -28,8 +28,8 @@ export type WecomSendFrame = (
 
 export type WecomReplyDrainerDeps = {
   send: WecomSendFrame
-  /** The live WeCom bot, whose id names the outbox bucket this drainer reads. */
-  wecomBotId: () => string | null
+  /** The outbox bucket this drainer reads: `wecom:<botId>` for its own bot. */
+  account: string
   replyJournal?: () => ConnectorReplyJournal | null
   getBotName?: () => string | undefined
   retryBaseMs?: number
@@ -95,7 +95,7 @@ export class WecomReplyDrainer {
     if (!journal) {
       return
     }
-    const account = wecomReplyAccount(this.deps.wecomBotId())
+    const account = this.deps.account
     // Page with a cursor so rows that keep failing don't hide the rows behind them.
     let after: string | null = null
     let hadFailure = false
