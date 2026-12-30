@@ -197,7 +197,7 @@ export type ConnectorRpcResults = {
   'connector.leaveThread': { ok: true; already?: true }
   'connector.postOwner': {
     status: 'queued'
-    source: 'lark' | 'telegram' | 'imessage' | 'plugin'
+    source: 'lark' | 'telegram' | 'imessage' | 'plugin' | 'wecom'
     place: string
   }
   'connector.react': { ok: true }

@@ -75,7 +75,9 @@ type FileSource = Exclude<LocalConnectorSource, 'plugin'>
 const LOCAL_FILE_OUT_LIMITS: Record<FileSource, { maxBytes: number; maxImageBytes: number }> = {
   lark: { maxBytes: 30 * MB, maxImageBytes: 10 * MB },
   telegram: { maxBytes: 50 * MB, maxImageBytes: 10 * MB },
-  imessage: { maxBytes: 50 * MB, maxImageBytes: 50 * MB }
+  imessage: { maxBytes: 50 * MB, maxImageBytes: 50 * MB },
+  // Upload-media doc caps: files 20MB, images 10MB; wecom sends no files in phase 1 (isLocal stays false).
+  wecom: { maxBytes: 20 * MB, maxImageBytes: 10 * MB }
 }
 /** For an app that says itself how big a file may be; null: it takes none. */
 export type LocalFileWay = {
