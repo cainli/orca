@@ -10,7 +10,8 @@ import {
   type BotMember,
   type BotSlackLink,
   type BotTeamsLink,
-  type BotTelegramLink
+  type BotTelegramLink,
+  type BotWecomLink
 } from './bots/core/bot-record-schemas'
 import { overOlderBuildLimits } from './bots/sharing/bot-older-build-support'
 import { normalizeTelegramUsername } from './connector-bot-telegram-contract'
@@ -33,6 +34,7 @@ export {
   BotDiscordServerSchema,
   BotTelegramBotSchema,
   BotLarkAppSchema,
+  BotWecomAppSchema,
   BOT_MAX_CONNECTOR_WORKSPACES,
   BOT_MAX_DISCORD_SERVERS,
   BOT_MAX_SKILL_PROJECTS,
@@ -54,7 +56,9 @@ export {
   type BotTeamsLink,
   type BotTelegramLink,
   type BotLarkLink,
-  type BotPluginAccount
+  type BotPluginAccount,
+  type BotWecomApp,
+  type BotWecomLink
 } from './bots/core/bot-record-schemas'
 
 export function isBotAgent(agent: string): agent is BotAgent {
@@ -118,6 +122,11 @@ export function botPluginAccounts(bot: Partial<Pick<Bot, 'pluginAccounts'>>): Bo
   return bot.pluginAccounts ?? []
 }
 
+/** Connected local WeCom smart bots, in saved order. */
+export function botWecomBots(bot: Pick<Bot, 'wecomBots'>): BotWecomLink[] {
+  return bot.wecomBots ?? []
+}
+
 /** "@name" for a linked Telegram bot. */
 export function botTelegramHandle(tg: Pick<BotTelegramLink, 'botUsername'>): string {
   return `@${normalizeTelegramUsername(tg.botUsername)}`
@@ -161,7 +170,8 @@ export const BOT_WAKE_CONNECTION_FIELDS = [
   'teamsCompanies',
   'telegramBots',
   'larkApps',
-  'pluginAccounts'
+  'pluginAccounts',
+  'wecomBots'
 ] as const satisfies readonly (keyof Bot)[]
 
 export type BotWakeConnectionField = (typeof BOT_WAKE_CONNECTION_FIELDS)[number]
@@ -178,7 +188,8 @@ export function botHasWakeConnection(bot: BotWakeConnectionOwner): boolean {
     botTeamsCompanies({ teamsCompanies: bot.teamsCompanies }).length > 0 ||
     botTelegramBots({ telegramBots: bot.telegramBots }).length > 0 ||
     botLarkApps({ larkApps: bot.larkApps }).length > 0 ||
-    botPluginAccounts(bot).length > 0
+    botPluginAccounts(bot).length > 0 ||
+    botWecomBots({ wecomBots: bot.wecomBots }).length > 0
   )
 }
 

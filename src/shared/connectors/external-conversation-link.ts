@@ -11,12 +11,13 @@ export const CONNECTOR_SOURCES = [
   'lark',
   'imessage',
   // Every chat app that a plugin connects; which one, says `appName` or the id.
-  'plugin'
+  'plugin',
+  'wecom'
 ] as const
 export type ConnectorSource = (typeof CONNECTOR_SOURCES)[number]
 
 /** Chat apps that this computer talks to itself, without the cloud. */
-const LOCAL_CHAT_APP_SOURCES = ['lark', 'telegram', 'imessage', 'plugin'] as const
+const LOCAL_CHAT_APP_SOURCES = ['lark', 'telegram', 'imessage', 'plugin', 'wecom'] as const
 export type LocalChatAppSource = (typeof LOCAL_CHAT_APP_SOURCES)[number]
 
 export const isLocalChatAppSource = <Source extends string>(
@@ -40,7 +41,8 @@ export const CONNECTOR_SOURCE_NAMES: Record<ConnectorSource, string> = {
   telegram: 'Telegram',
   lark: 'Feishu / Lark',
   imessage: 'iMessage',
-  plugin: 'Chat app'
+  plugin: 'Chat app',
+  wecom: 'WeCom'
 }
 
 /** What people call the app; a plugin's own name comes with what it brought. */

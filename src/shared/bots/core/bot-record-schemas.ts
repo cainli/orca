@@ -157,6 +157,17 @@ const BotPluginAccountSchema = lazyZodSchema(() =>
   })
 )
 
+/** A local WeCom smart bot bound 1:1 to this bot; its secret lives in the encrypted credential store, never here. */
+export const BotWecomAppSchema = lazyZodSchema(() =>
+  z.object({
+    botId: z.string().min(1),
+    botName: z.string().optional(),
+    corpName: z.string().optional(),
+    connectedAt: z.string().optional(),
+    updatedAt: z.string().min(1)
+  })
+)
+
 /** A Microsoft company the bot's own Teams app is in or being set up in, as the cloud last said. */
 const BotTeamsCompanySchema = lazyZodSchema(() =>
   z.object({
@@ -185,6 +196,7 @@ const BotDiscordLinkSchema = lazyZodSchema(() =>
 )
 const BotTelegramLinkSchema = lazyZodSchema(() => BotTelegramBotSchema.extend(createBotLinkOwner()))
 const BotLarkLinkSchema = lazyZodSchema(() => BotLarkAppSchema.extend(createBotLinkOwner()))
+const BotWecomLinkSchema = lazyZodSchema(() => BotWecomAppSchema.extend(createBotLinkOwner()))
 const BotTeamsLinkSchema = lazyZodSchema(() => BotTeamsCompanySchema.extend(createBotLinkOwner()))
 
 /** Its choices in order, as Settings offers them. */
@@ -274,6 +286,12 @@ export const BotSchema = lazyZodSchema(() =>
     larkApps: z.array(BotLarkLinkSchema).optional().catch(undefined),
     /** Accounts connected through plugins; absent on older records. Only the host writes them. */
     pluginAccounts: salvagingArray(BotPluginAccountSchema).optional().catch(undefined),
+    /** Connected local WeCom smart bots; absent on older records, dropped cleanly if malformed. */
+    wecomBots: z
+      .array(BotWecomLinkSchema)
+      .max(BOT_MAX_CONNECTOR_WORKSPACES)
+      .optional()
+      .catch(undefined),
     /** Whether a new Slack thread's chat posts the owner's Orca messages back to it; absent is on.
      *  Teammates' DMs and group DMs start off whatever this says. */
     slackMirror: z.boolean().optional().catch(undefined),
@@ -367,6 +385,7 @@ export type BotSlackApp = z.infer<typeof BotSlackAppSchema>
 export type BotLinear = z.infer<typeof BotLinearSchema>
 export type BotDiscordServer = z.infer<typeof BotDiscordServerSchema>
 export type BotLarkApp = z.infer<typeof BotLarkAppSchema>
+export type BotWecomApp = z.infer<typeof BotWecomAppSchema>
 export type Bot = z.infer<typeof BotSchema>
 export type BotSlackLink = z.infer<typeof BotSlackLinkSchema>
 export type BotLinearLink = z.infer<typeof BotLinearLinkSchema>
@@ -375,3 +394,4 @@ export type BotTeamsLink = z.infer<typeof BotTeamsLinkSchema>
 export type BotTelegramLink = z.infer<typeof BotTelegramLinkSchema>
 export type BotLarkLink = z.infer<typeof BotLarkLinkSchema>
 export type BotPluginAccount = z.infer<typeof BotPluginAccountSchema>
+export type BotWecomLink = z.infer<typeof BotWecomLinkSchema>

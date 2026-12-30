@@ -4,6 +4,7 @@ import {
   botLarkApps,
   botSlackApps,
   botTelegramBots,
+  botWecomBots,
   type Bot
 } from '../bot-types'
 import {
@@ -28,7 +29,8 @@ export const CHAT_APP_SOURCES = [
   'lark',
   'telegram',
   'imessage',
-  'teams'
+  'teams',
+  'wecom'
 ] as const
 export type ChatAppSource = (typeof CHAT_APP_SOURCES)[number]
 
@@ -87,6 +89,12 @@ export const CHAT_APPS: Readonly<Record<ChatAppSource, ChatAppDescriptor>> = {
     verbs: ['find', 'read', 'post', 'react'],
     resultsFeature: CONNECTOR_CLOUD_TEAMS_FEATURE,
     byAccount: true
+  },
+  wecom: {
+    source: 'wecom',
+    label: CONNECTOR_SOURCE_NAMES.wecom,
+    command: 'wecom',
+    verbs: ['find', 'post']
   }
 }
 
@@ -108,6 +116,7 @@ const URL_SOURCE_PATTERNS: readonly (readonly [RegExp, ConnectorSource])[] = [
   [/^https?:\/\/(?:www\.|ptb\.|canary\.)?discord(?:app)?\.com\/channels\//i, 'discord'],
   [/^https?:\/\/(?:[\w-]+\.)*(?:feishu\.cn|larksuite\.com|larkoffice\.com)\//i, 'lark'],
   [/^https?:\/\/t\.me\//i, 'telegram'],
+  [/^https?:\/\/(?:[\w-]+\.)*work\.weixin\.qq\.com\//i, 'wecom'],
   // Channels alone: Teams also has links to meetings and files.
   [/^https?:\/\/teams\.(?:microsoft\.com|cloud\.microsoft)\/l\/channel\//i, 'teams'],
   [/^https?:\/\/(?:www\.)?github\.com\//i, 'github'],
@@ -213,7 +222,14 @@ export function wrongSourceRefusal(
 export type BotChatAppLinks = Partial<
   Pick<
     Bot,
-    'id' | 'slack' | 'slackApps' | 'discordServers' | 'larkApps' | 'telegramBots' | 'teamsCompanies'
+    | 'id'
+    | 'slack'
+    | 'slackApps'
+    | 'discordServers'
+    | 'larkApps'
+    | 'telegramBots'
+    | 'teamsCompanies'
+    | 'wecomBots'
   >
 >
 
@@ -240,6 +256,9 @@ export function botConnectedChatApps(
   }
   if (botTelegramBots({ telegramBots: bot.telegramBots }).length > 0) {
     connected.push('telegram')
+  }
+  if (botWecomBots({ wecomBots: bot.wecomBots }).length > 0) {
+    connected.push('wecom')
   }
   if (options?.cloudHasTeams && botIsInTeams(bot)) {
     connected.push('teams')

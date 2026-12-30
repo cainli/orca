@@ -12,13 +12,15 @@ import {
   botTeamsCompanies,
   botTelegramBots,
   botTelegramHandle,
+  botWecomBots,
   type Bot,
   type BotDiscordServer,
   type BotLarkApp,
   type BotLinear,
   type BotPluginAccount,
   type BotTeamsLink,
-  type BotTelegramLink
+  type BotTelegramLink,
+  type BotWecomApp
 } from '../../bot-types'
 import type { BotOwnTool, BotToolProblem } from '../../bot-tools'
 import { COMPOSIO_SESSION_MCP_URL, type ComposioConnection } from '../../composio/composio-apps'
@@ -73,6 +75,7 @@ type UntitledEntry<Connection, Tool extends AppTool> = {
   | { kind: 'telegram'; telegram: BotTelegramLink }
   | { kind: 'lark'; lark: BotLarkApp }
   | { kind: 'plugin'; account: BotPluginAccount }
+  | { kind: 'wecom'; wecom: BotWecomApp }
   | {
       kind: 'github'
       /** None: GitHub as a whole, until it is linked and installed. */ installation?: ConnectorGitHubInstallation
@@ -104,6 +107,7 @@ export type BotConnectorFacts<Connection extends ComposioSignIn, Tool extends Ap
   teamsNeed?: (company: BotTeamsLink) => string | undefined
   telegramNeed?: (tg: BotTelegramLink) => string | undefined
   larkNeed?: (app: BotLarkApp) => string | undefined
+  wecomNeed?: (bot: BotWecomApp) => string | undefined
   /** iMessage's card when it answers for this bot; the bot's own record doesn't say. */
   imessage?: IMessageCard | null
   github: {
@@ -140,6 +144,7 @@ type ConnectorBot = Pick<
   | 'telegramBots'
   | 'larkApps'
   | 'pluginAccounts'
+  | 'wecomBots'
   | 'members'
   | 'github'
   | 'google'
@@ -285,6 +290,21 @@ export function botConnectorEntries<Connection extends ComposioSignIn, Tool exte
     add(
       { kind: 'plugin', key: `plugin:${account.id}`, account, needsOwner: false },
       { service: account.appName, place: account.name ?? null, hints: [account.pluginKey] }
+    )
+  }
+  for (const wecomBot of botWecomBots(bot)) {
+    add(
+      {
+        kind: 'wecom',
+        key: `wecom:${wecomBot.botId}`,
+        wecom: wecomBot,
+        ...needing(facts.wecomNeed?.(wecomBot))
+      },
+      {
+        service: 'WeCom',
+        place: wecomBot.corpName ?? null,
+        hints: [wecomBot.botName, wecomBot.botId]
+      }
     )
   }
   if (bot.github) {
