@@ -34,6 +34,11 @@ const BotLarkSetupDialog = lazy(() =>
     default: module.BotLarkSetupDialog
   }))
 )
+const BotWecomSetupDialog = lazy(() =>
+  import('../wecom/BotWecomSetupDialog').then((module) => ({
+    default: module.BotWecomSetupDialog
+  }))
+)
 const GoogleAccountsDialog = lazy(() =>
   import('../google/GoogleAccountsChoice').then((module) => ({
     default: module.GoogleAccountsDialog
@@ -156,6 +161,13 @@ export function useConnectorSetup(bot: Bot): {
             onOpenChange={(next) => setSetupOpen(next ? 'lark' : null)}
           />
         </OwnerConnectsGate>
+      ) : null}
+      {setupOpen === 'wecom' ? (
+        <BotWecomSetupDialog
+          bot={bot}
+          open
+          onOpenChange={(next) => setSetupOpen(next ? 'wecom' : null)}
+        />
       ) : null}
       {setupOpen === 'google-accounts' ? (
         <GoogleAccountsDialog
