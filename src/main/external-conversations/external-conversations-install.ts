@@ -85,6 +85,7 @@ export function installExternalConversations(
         telegramHost?: { repliesFilled(): void } | null
         larkHost?: { repliesFilled(): void; placeNames?: { resolve: LarkPlaceNameResolver } } | null
         chatAppHostLifecycle?: { repliesFilled(): void } | null
+        wecomHost?: { repliesFilled(): void } | null
         botItems?: Partial<Pick<BotItemsHost, 'eachCardDrain'>>
       }
       orchestration: Pick<
@@ -241,6 +242,7 @@ function connectorReplyOutbox(
         telegramHost?: { repliesFilled(): void } | null
         larkHost?: { repliesFilled(): void; placeNames?: { resolve: LarkPlaceNameResolver } } | null
         chatAppHostLifecycle?: { repliesFilled(): void } | null
+        wecomHost?: { repliesFilled(): void } | null
       }
       chats: { structuredAgentSessionLaunchContinuation: { continued: Promise<unknown> } }
     }

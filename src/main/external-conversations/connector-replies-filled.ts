@@ -8,6 +8,7 @@ export type ReplyDrainers = {
       larkHost?: ReplyDrainer
       imessageHost?: ReplyDrainer
       chatAppHostLifecycle?: ReplyDrainer
+      wecomHost?: ReplyDrainer
     }
   }
 }
@@ -20,6 +21,7 @@ export function wakeReplyDrainers(runtime: ReplyDrainers): void {
     bots.telegramHost,
     bots.larkHost,
     bots.imessageHost,
-    bots.chatAppHostLifecycle
+    bots.chatAppHostLifecycle,
+    bots.wecomHost
   ].forEach((drainer) => drainer?.repliesFilled())
 }

@@ -25,7 +25,7 @@ export const isLocalChatAppSource = <Source extends string>(
 ): source is Source & LocalChatAppSource => LOCAL_CHAT_APP_SOURCES.some((each) => each === source)
 
 /** Those of them with groups: threads to leave and mute, and questions answered in words. */
-export const LOCAL_GROUP_CHAT_SOURCES = ['lark', 'telegram', 'plugin'] as const
+export const LOCAL_GROUP_CHAT_SOURCES = ['lark', 'telegram', 'plugin', 'wecom'] as const
 export type LocalGroupChatSource = (typeof LOCAL_GROUP_CHAT_SOURCES)[number]
 
 export const isLocalGroupChatSource = (source: string): source is LocalGroupChatSource =>

@@ -10,6 +10,7 @@ import type {
   TelegramHostService
 } from '../../../telegram/telegram-host-install'
 import { dropOffers } from '../../../bots/connectors/bot-offered-files'
+import type { InstalledWecomHost, WecomHostService } from '../../../wecom/wecom-host-install'
 import { loadBotSubsystems } from '../../construction/bot-subsystems-slot'
 import type { LazyBotShareServices } from '../../orca-runtime-bot-shares'
 import type { RuntimeBotsDeps } from '../runtime-bots-contract'
@@ -23,6 +24,8 @@ export type BotMessagingHosts = {
   larkHost: LarkHostService | null
   larkHostLifecycle: Omit<InstalledLarkHost, 'stop'> | null
   chatAppHostLifecycle: InstalledChatAppHost | null
+  wecomHost: WecomHostService | null
+  wecomHostLifecycle: Omit<InstalledWecomHost, 'stop'> | null
 }
 
 /** Everything the runtime keeps for a bot outside its record. */
@@ -68,6 +71,7 @@ export async function forgetDeletedBot(
   await revokeDeletedBotShareDevices(host.botShareDevices, botId)
   void forgetOnTelegram(messaging, botId)?.catch(() => undefined)
   void forgetOnLark(messaging, botId)?.catch(() => undefined)
+  void forgetOnWecom(messaging, botId)?.catch(() => undefined)
   void bots.slackIcons.forget(botId).catch(() => undefined)
 }
 
@@ -88,4 +92,10 @@ function forgetOnTelegram(
   return telegramHost
     ? telegramHost.forgetBot(botId)
     : telegramHostLifecycle?.startIfConfigured().then((started) => started?.forgetBot(botId))
+}
+
+function forgetOnWecom({ wecomHost, wecomHostLifecycle }: BotMessagingHosts, botId: string) {
+  return wecomHost
+    ? wecomHost.forgetBot(botId)
+    : wecomHostLifecycle?.startIfConfigured().then((started) => started?.forgetBot(botId))
 }

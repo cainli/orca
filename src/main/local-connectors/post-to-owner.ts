@@ -41,6 +41,9 @@ export type OwnerPlaceRuntime = ReplyDrainers & {
       imessageHost?: (OwnerPlaceHost & { repliesFilled(): void }) | null
       /** Chat apps of plugins. */
       chatAppHostLifecycle?: (PluginOwnerPlaceHost & { repliesFilled(): void }) | null
+      /** Phase 1 WeCom posts no owner prologue; typed so its chat actions can resolve the host. */
+      wecomHost?: object | null
+      wecomHostLifecycle?: LazyHost<object>
     }
   }
 }

@@ -366,6 +366,10 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     const appIds = rest.larkApps.map((app) => app.appId)
     next.members = membersStillIn(next.members, 'lark', appIds)
   }
+  if (rest.wecomBots) {
+    const wecomBotIds = rest.wecomBots.map((entry) => entry.botId)
+    next.members = membersStillIn(next.members, 'wecom', wecomBotIds)
+  }
   if (permissionMode === null) {
     delete next.permissionMode
   } else if (permissionMode !== undefined) {

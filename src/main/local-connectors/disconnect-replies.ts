@@ -25,7 +25,8 @@ export function createLocalReplyBinding(
   getResolveJournal?: () => (() => DiscardableReplyJournal | null) | undefined
 ) {
   const owner = {}
-  const accountOf = (id: string) => `${prefix}:${id}`
+  // WeCom's outbox account has no per-bot dimension in phase 1, so its id names the account itself.
+  const accountOf = (id: string) => (prefix === 'wecom' ? prefix : `${prefix}:${id}`)
   const journal = () => (getResolveJournal?.() ?? localReplyJournal)()
   const discard = (id: string, expected?: string | null): Promise<void> => {
     const account = accountOf(id)

@@ -18,6 +18,8 @@ const WecomBotCredentialSchema = lazyZodSchema(() =>
   z.object({
     botId: z.string().min(1),
     secret: z.string().min(1),
+    /** The Orca record this link serves; absent on entries saved before it was recorded. */
+    orcaBotId: z.string().min(1).optional(),
     updatedAt: z.string().min(1)
   })
 )
@@ -34,6 +36,7 @@ export type WecomBotCredential = z.infer<typeof WecomBotCredentialSchema>
 export type WecomBotCredentialInput = {
   botId: string
   secret: string
+  orcaBotId?: string
   updatedAt?: string
 }
 

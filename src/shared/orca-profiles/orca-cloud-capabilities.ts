@@ -30,6 +30,9 @@ export const ORCA_CLOUD_LARK_CONNECTOR_FLAG = 'bots.larkConnector'
 /** Telegram connector off switch: on when absent, off for an account Orca Cloud sends false to. */
 export const ORCA_CLOUD_TELEGRAM_CONNECTOR_FLAG = 'bots.telegramConnector'
 
+/** WeCom connector off switch: on when absent, off for an account Orca Cloud sends false to. */
+export const ORCA_CLOUD_WECOM_CONNECTOR_FLAG = 'bots.wecomConnector'
+
 /**
  * One Relay link per computer for the agents it shares, resolved per account; absent means off. The
  * owner's account and the teammate's must both have it, else each shared agent keeps its own link.
