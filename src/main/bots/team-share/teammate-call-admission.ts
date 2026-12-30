@@ -116,7 +116,9 @@ const CONNECTOR_LINKS: Record<
   lark: { param: 'appId', idsOf: (bot) => botLarkApps(bot).map((app) => app.appId) },
   github: null,
   imessage: null,
-  plugin: null
+  plugin: null,
+  // Phase 1 WeCom has no teammate-reachable link: a teammate's call names no wecom link.
+  wecom: null
 }
 
 /** These may name a link the agent doesn't have yet, and act on the `botId` they name alone. */

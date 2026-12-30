@@ -9,6 +9,7 @@ import type {
   BotSlackLink,
   BotTeamsLink,
   BotTelegramLink,
+  BotWecomLink,
   BotWakeConnectionField
 } from '../../../shared/bot-types'
 import {
@@ -202,6 +203,14 @@ function botShareConnectorFields(bot: Bot): Pick<Bot, 'members' | 'google' | 'go
     ...(link.botName !== undefined ? { botName: link.botName } : {}),
     ...(link.tenantName !== undefined ? { tenantName: link.tenantName } : {})
   })
+  // Identity only: the secret never sits on the record (it lives in the encrypted credential store).
+  const wecomLink = (link: BotWecomLink) => ({
+    botId: link.botId,
+    ...(link.botName !== undefined ? { botName: link.botName } : {}),
+    ...(link.corpName !== undefined ? { corpName: link.corpName } : {}),
+    ...(link.connectedAt !== undefined ? { connectedAt: link.connectedAt } : {}),
+    updatedAt: link.updatedAt
+  })
   return {
     members: bot.members.map((member) => ({
       id: member.id,
@@ -230,6 +239,7 @@ function botShareConnectorFields(bot: Bot): Pick<Bot, 'members' | 'google' | 'go
       appName,
       ...(name !== undefined ? { name } : {})
     })),
+    wecomBots: bot.wecomBots?.map(wecomLink),
     ...(bot.google !== undefined ? { google: bot.google } : {}),
     ...(bot.googleAccounts ? { googleAccounts: [...bot.googleAccounts] } : {})
   }

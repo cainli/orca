@@ -69,7 +69,9 @@ export function conversationPlaceLabel(
     case 'imessage':
     case 'lark':
     case 'teams':
+    case 'wecom':
       // Slack, Teams & Lark resolve async via cached lookups (Lark DMs from local metadata); iMessage shows an icon only.
+      // WeCom callbacks carry opaque chat/user ids with no name to show.
       return null
     case 'telegram':
     case 'plugin': {
