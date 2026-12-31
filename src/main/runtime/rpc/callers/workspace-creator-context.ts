@@ -17,6 +17,10 @@ export function resolveRpcWorkspaceCreatorProvenance(
       : { kind: 'host' }
   }
   if (context.clientId || context.clientKind || context.connectionId) {
+    // The desktop's own runtime bridge is this host, not a paired remote device.
+    if (context.clientKind === 'runtime' && !context.pairedDeviceId) {
+      return { kind: 'host' }
+    }
     throw new Error('authenticated_device_identity_missing')
   }
   return { kind: 'host' }
