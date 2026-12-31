@@ -51,6 +51,7 @@ export class WecomWsManager {
   private reconnectDelayMs: number
   private missedPings = 0
   private stopped = false
+  private kickReclaims: number[] = []
 
   constructor(private readonly options: WecomWsManagerOptions) {
     this.staggerMs = wecomReconnectStaggerMs(options.botId)
@@ -118,7 +119,10 @@ export class WecomWsManager {
       this.options.onStateChange(false)
       this.scheduleReconnect()
     })
-    ws.on('error', () => ws.close())
+    ws.on('error', (err) => {
+      console.warn('[wecom-ws] connection error', err.message)
+      ws.close()
+    })
   }
 
   private async subscribe(ws: WebSocket): Promise<void> {
@@ -176,6 +180,23 @@ export class WecomWsManager {
         this.options.onEvent(frame)
       } catch (error) {
         console.warn('[wecom-ws] inbound handler error', error)
+      }
+      // The platform's kick is soft: TCP stays and pings keep acking, but pushes go to the newest
+      // subscriber. Only an immediate re-subscribe takes the push route back. Two live peers would
+      // kick-loop, so past 5 reclaim attempts in a minute fall back to the slow backoff.
+      if (
+        frame.cmd === 'aibot_event_callback' &&
+        'body' in frame &&
+        (frame.body as { event?: { eventtype?: string } }).event?.eventtype === 'disconnected_event'
+      ) {
+        this.kickReclaims = this.kickReclaims.filter((t) => t > Date.now() - 60_000)
+        this.kickReclaims.push(Date.now())
+        const loopGuard = this.kickReclaims.length <= 5
+        this.closeSocket()
+        this.reconnectDelayMs = loopGuard
+          ? INITIAL_RECONNECT_DELAY_MS + this.staggerMs
+          : MAX_RECONNECT_DELAY_MS
+        this.scheduleReconnect()
       }
     }
   }
