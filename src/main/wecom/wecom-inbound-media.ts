@@ -21,11 +21,26 @@ export function stripPkcs7Padding(padded: Buffer): Buffer | null {
   return padded.subarray(0, padded.length - pad)
 }
 
-/** Decrypts with the aeskey string bytes as the key and its first 16 bytes as the IV (official recipe). */
+/**
+ * The aeskey arrives either as 32 raw bytes or base64 of them; try both rather than guess one.
+ * IV is the key's first 16 bytes either way (official recipe).
+ */
+export function wecomMediaKey(aeskey: string): Buffer | null {
+  const raw = Buffer.from(aeskey, 'utf8')
+  if (raw.byteLength === 32) {
+    return raw
+  }
+  const decoded = Buffer.from(aeskey, 'base64')
+  if (decoded.byteLength === 32) {
+    return decoded
+  }
+  return null
+}
+
 export function decryptWecomMedia(encrypted: Buffer, aeskey: string): Buffer | null {
   try {
-    const key = Buffer.from(aeskey, 'utf8')
-    if (key.byteLength !== 32) {
+    const key = wecomMediaKey(aeskey)
+    if (!key) {
       return null
     }
     const decipher = createDecipheriv('aes-256-cbc', key, key.subarray(0, 16))
@@ -54,6 +69,10 @@ export async function downloadWecomMedia(
   }
   const plain = decryptWecomMedia(encrypted, aeskey)
   if (!plain) {
+    // Key shape and body size are the first suspects when the platform changes its media crypto.
+    console.warn(
+      `[wecom-media] decrypt failed: aeskeyLen=${aeskey.length} body=${encrypted.byteLength}B`
+    )
     throw new InboundAttachmentError('failed', 'wecom media decrypt failed')
   }
   return plain
