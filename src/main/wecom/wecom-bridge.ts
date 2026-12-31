@@ -265,10 +265,13 @@ export class WecomBridge {
     if (attachments.notice) {
       await this.sendNotice(key.externalId, attachments.notice)
     }
+    // The seam rebuilds its fenced prompt from asker.text, so attachment lines ride there (lark's
+    // prepareLarkInboundMessage does the same); a bare prompt field never reaches the agent.
+    const promptText = formatInboundPromptWithAttachments([target.text], attachments.promptLines)
     const input: ConnectorStartInput = {
       agent: bot.agent,
       target: { kind: 'bot', botId: bot.id },
-      prompt: formatInboundPromptWithAttachments([target.text], attachments.promptLines),
+      prompt: promptText,
       asker: {
         userId: target.senderUserId,
         role: target.role,
@@ -276,7 +279,7 @@ export class WecomBridge {
           kind: place.kind === 'group' ? 'group_message' : 'direct_message',
           id: place.id
         },
-        text: target.text,
+        text: promptText,
         context: []
       },
       reply: { account: this.deps.replyAccount },
@@ -484,6 +487,9 @@ export class WecomBridge {
       ack = null
     }
     if (!ack || ack.errcode !== 0) {
+      console.warn(
+        `[wecom-bridge] stream frame rejected: errcode=${ack?.errcode} len=${content.length}`
+      )
       state.failed = true
       return
     }

@@ -187,6 +187,7 @@ export class WecomWsManager {
       if (
         frame.cmd === 'aibot_event_callback' &&
         'body' in frame &&
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the ack union member allows any cmd so typed narrowing cannot apply, and only the boolean eventtype is read
         (frame.body as { event?: { eventtype?: string } }).event?.eventtype === 'disconnected_event'
       ) {
         this.kickReclaims = this.kickReclaims.filter((t) => t > Date.now() - 60_000)
