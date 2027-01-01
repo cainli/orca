@@ -103,7 +103,11 @@ export const BOT_WECOM_METHODS = [
           }
           // Stops it before the secret is saved, as a cancelled scan: past that, linking has to finish.
           const ended = new AbortController()
-          endSignInWithAccess(ctx, () => ended.abort(new Error('denied')))
+          endSignInWithAccess(ctx, {
+            ownerConnects: true,
+            isOpen: () => !ended.signal.aborted,
+            end: () => ended.abort(new Error('denied'))
+          })
           try {
             ended.signal.throwIfAborted()
             return ok(

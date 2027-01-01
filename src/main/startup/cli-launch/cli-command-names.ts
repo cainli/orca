@@ -99,6 +99,7 @@ export const CLI_COMMAND_NAMES = [
   'vm',
   'wait',
   'webhooks',
+  'wecom',
   'window',
   'workspace',
   'worktree'

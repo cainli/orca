@@ -47,6 +47,7 @@ export function connectorNeed(
     case 'teams':
     case 'telegram':
     case 'lark':
+    case 'wecom':
     case 'plugin':
     case 'github':
     case 'google':

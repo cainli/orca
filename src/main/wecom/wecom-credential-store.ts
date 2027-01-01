@@ -145,7 +145,9 @@ export class WecomCredentialStore {
     await mkdir(dir, { recursive: true, mode: 0o700 })
     try {
       await chmod(dir, 0o700)
-    } catch {}
+    } catch {
+      // Best effort: the store works without the tightened dir mode, so ignore a refusal.
+    }
     const payload = JSON.stringify({ version: 1, bots })
     await writeEncryptedCredential('Wecom', this.filePath, payload)
     await restrictCredentialFileToOwner(this.filePath)

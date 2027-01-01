@@ -52,7 +52,9 @@ try {
     let pkgJson = {}
     try {
       pkgJson = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
-    } catch {}
+    } catch {
+      // No package.json inside the bundled dep; the audit row just omits its metadata.
+    }
     const flags = []
     if (pkgJson.gypfile) {
       flags.push('gypfile')
