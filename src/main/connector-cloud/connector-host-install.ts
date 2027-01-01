@@ -363,6 +363,9 @@ export function installConnectorHost({
     }
   })
   runtime.parts.bots.wecomHostLifecycle = wecomInstall
+  // The lazy install only activates on RPC or settings changes; a configured link must resume on
+  // process start or the bot stays offline until someone talks to it first.
+  void wecomInstall.ensureStarted({ ifConfigured: true })
   stops.push(() => {
     runtime.parts.bots.wecomHostLifecycle = null
     wecomInstall.stop()
