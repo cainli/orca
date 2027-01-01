@@ -51,6 +51,74 @@ export function decryptWecomMedia(encrypted: Buffer, aeskey: string): Buffer | n
   }
 }
 
+/** Known image magic prefixes, used to recognize accidentally-plaintext or correctly-decrypted bodies. */
+const IMAGE_MAGICS: { bytes: number[]; label: string }[] = [
+  { bytes: [0xff, 0xd8, 0xff], label: 'jpeg' },
+  { bytes: [0x89, 0x50, 0x4e, 0x47], label: 'png' },
+  { bytes: [0x47, 0x49, 0x46, 0x38], label: 'gif' },
+  { bytes: [0x52, 0x49, 0x46, 0x46], label: 'riff/webp' },
+  { bytes: [0x42, 0x4d], label: 'bmp' }
+]
+
+function imageMagic(buf: Buffer): string | null {
+  for (const magic of IMAGE_MAGICS) {
+    if (magic.bytes.every((byte, i) => buf[i] === byte)) {
+      return magic.label
+    }
+  }
+  return null
+}
+
+function hexSample(buf: Buffer, headBytes: number, tailBytes: number): string {
+  const head = buf.subarray(0, headBytes).toString('hex')
+  const tail = tailBytes > 0 ? buf.subarray(buf.byteLength - tailBytes).toString('hex') : ''
+  return tail ? `${head}..${tail}` : head
+}
+
+/**
+ * Failure-path forensics for bodies the official recipe cannot decrypt (seen with large media).
+ * Distinguishes: truncated download (misaligned body), plaintext passthrough (raw image magic),
+ * same recipe at least at the head (head block decrypts to an image magic), and per-chunk
+ * encryption (last 16B alone forms a valid PKCS#7 block). Logs samples for offline analysis.
+ */
+function describeWecomCipherFailure(encrypted: Buffer, aeskey: string): void {
+  const size = encrypted.byteLength
+  console.warn(`[wecom-media] probe: body=${size}B aligned=${size % 16 === 0}`)
+  console.warn(
+    `[wecom-media] probe: rawHeadMagic=${imageMagic(encrypted) ?? 'none'} head64B=${hexSample(encrypted, 64, 0)}`
+  )
+  console.warn(`[wecom-media] probe: tail32B=${hexSample(encrypted.subarray(size - 32), 0, 32)}`)
+  const key = wecomMediaKey(aeskey)
+  if (!key || size < 16) {
+    return
+  }
+  try {
+    // Decrypt just the first 64KB (16-aligned) without final(): tests the head under the official recipe.
+    const headBlocks = Buffer.from(
+      encrypted.subarray(0, Math.min(size, 65_536) - (Math.min(size, 65_536) % 16))
+    )
+    const headPlain = createDecipheriv('aes-256-cbc', key, key.subarray(0, 16))
+      .setAutoPadding(false)
+      .update(headBlocks)
+    console.warn(`[wecom-media] probe: headDecryptMagic=${imageMagic(headPlain) ?? 'none'}`)
+  } catch {
+    console.warn('[wecom-media] probe: headDecrypt=error')
+  }
+  try {
+    // Treat the last 16B as a standalone padded final block: valid padding hints per-chunk encryption.
+    const tailPlain = createDecipheriv('aes-256-cbc', key, key.subarray(0, 16))
+      .setAutoPadding(false)
+      .update(encrypted.subarray(size - 16))
+    const pad = tailPlain.at(-1)!
+    const tailValid = pad >= 1 && pad <= 16 && tailPlain.subarray(16 - pad).every((b) => b === pad)
+    console.warn(
+      `[wecom-media] probe: tailBlockPkcs7=${tailValid ? 'valid' : 'invalid'} padByte=${pad}`
+    )
+  } catch {
+    console.warn('[wecom-media] probe: tailBlock=error')
+  }
+}
+
 export async function downloadWecomMedia(
   url: string,
   aeskey: string,
@@ -73,6 +141,7 @@ export async function downloadWecomMedia(
     console.warn(
       `[wecom-media] decrypt failed: aeskeyLen=${aeskey.length} body=${encrypted.byteLength}B`
     )
+    describeWecomCipherFailure(encrypted, aeskey)
     throw new InboundAttachmentError('failed', 'wecom media decrypt failed')
   }
   return plain
