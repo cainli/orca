@@ -158,6 +158,21 @@ export const BOT_WECOM_METHODS = [
       })
   }),
   defineMethod({
+    name: 'bots.wecom.reconnect',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none', member: false } },
+    params: BotWecomId,
+    handler: ({ wecomBotId }, ctx): Promise<RpcResultByMethod['bots.wecom.reconnect']> =>
+      wecomRpc.withHost(ctx, async (host) => {
+        const cred = await host.credentialStore.getBot(wecomBotId)
+        if (!cred) {
+          return fail('wecom_bot_not_found')
+        }
+        return ok(host.reconnectBot(wecomBotId))
+      })
+  }),
+  defineMethod({
     name: 'bots.wecom.exportDiagnostics',
     permission: 'accounts-admin',
     share: 'not-shared',

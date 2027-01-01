@@ -204,6 +204,16 @@ export class WecomHostService {
     return verdict
   }
 
+  /** Re-subscribes the live link without touching credentials or records; safe to call anytime. */
+  reconnectBot(wecomBotId: string): { reconnected: boolean } {
+    const runtime = this.runtimes.get(wecomBotId)
+    if (!runtime) {
+      return { reconnected: false }
+    }
+    runtime.manager.reconnectNow()
+    return { reconnected: true }
+  }
+
   async disconnectBot(
     wecomBotId: string,
     options: { deleteCredentials?: boolean } = {}

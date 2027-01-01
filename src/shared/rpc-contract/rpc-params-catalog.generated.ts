@@ -1815,6 +1815,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.wecom.connect': BotWecomConnect,
   'bots.wecom.disconnect': BotWecomDisconnect,
   'bots.wecom.exportDiagnostics': BotWecomId,
+  'bots.wecom.reconnect': BotWecomId,
   'bots.wecom.state': null,
   'bots.wishes.ask': BotWishesAsk,
   'bots.wishes.decide': BotWishesDecide,

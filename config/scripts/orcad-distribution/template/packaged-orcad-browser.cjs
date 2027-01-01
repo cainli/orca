@@ -40,7 +40,9 @@ function referencePackagedOrcadBrowser(resourcesDir) {
   if (referenced.length > 0) {
     writeFileSync(path, `${JSON.stringify(manifest, null, 2)}\n`)
   }
-  verifyPackagedOrcadTemplate(resourcesDir)
+  // Local single-target builds name targets via env; release checks the full merged inventory.
+  const targets = process.env.ORCA_ORCAD_TEMPLATE_TARGETS?.split(',').filter(Boolean)
+  verifyPackagedOrcadTemplate(resourcesDir, targets?.length ? targets : undefined)
   return referenced
 }
 

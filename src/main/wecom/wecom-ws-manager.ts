@@ -70,6 +70,17 @@ export class WecomWsManager {
     this.options.onStateChange(false)
   }
 
+  /** Drops the live socket and re-subscribes at once; credentials and records are untouched. */
+  reconnectNow(): void {
+    if (this.stopped) {
+      return
+    }
+    this.reconnectDelayMs = INITIAL_RECONNECT_DELAY_MS + this.staggerMs
+    this.kickReclaims = []
+    this.closeSocket()
+    this.scheduleReconnect()
+  }
+
   /** Resolves with the frame's ack matched by echoed req_id, or null when offline or timed out. */
   send(
     cmd: WecomOutbound['cmd'],

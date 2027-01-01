@@ -231,7 +231,10 @@ function resealSignedWindowsApp(appDir, signedListFile) {
     .map((path) => path.slice(10))
   resealSignedPackagedRipgrep(resourcesDir, signedResources)
   resealSignedPackagedBrowser(resourcesDir, signedResources)
-  verifyPackagedOrcadTemplate(resourcesDir)
+  // Local single-target builds (build:orcad-template --targets darwin-arm64) name their targets;
+  // release packaging leaves this unset and checks the full merged inventory.
+  const targets = process.env.ORCA_ORCAD_TEMPLATE_TARGETS?.split(',').filter(Boolean)
+  verifyPackagedOrcadTemplate(resourcesDir, targets?.length ? targets : undefined)
   console.log(`[packaged-orcad-template] resealed ${signed.length} signed template file(s)`)
 }
 

@@ -555,6 +555,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.wecom.connect': CALLERS_15,
   'bots.wecom.disconnect': CALLERS_15,
   'bots.wecom.exportDiagnostics': CALLERS_15,
+  'bots.wecom.reconnect': CALLERS_15,
   'bots.wecom.state': CALLERS_15,
   'bots.wishes.ask': CALLERS_0,
   'bots.wishes.decide': CALLERS_15,

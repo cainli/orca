@@ -17,7 +17,9 @@ function sha256(path) {
 function compactPackagedOrcadRipgrep(resourcesDir) {
   const templateDir = join(resourcesDir, 'orcad-template')
   const manifestPath = join(templateDir, ORCAD_TEMPLATE_MANIFEST_FILENAME)
-  verifyPackagedOrcadTemplate(resourcesDir)
+  // Local single-target builds name targets via env; release checks the full merged inventory.
+  const verifyTargets = process.env.ORCA_ORCAD_TEMPLATE_TARGETS?.split(',').filter(Boolean)
+  verifyPackagedOrcadTemplate(resourcesDir, verifyTargets?.length ? verifyTargets : undefined)
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
   let removedBytes = 0
   let compactedDarwin = false
@@ -53,7 +55,7 @@ function compactPackagedOrcadRipgrep(resourcesDir) {
     manifest.schemaVersion = Math.max(manifest.schemaVersion ?? 3, compactedDarwin ? 5 : 4)
     writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
   }
-  verifyPackagedOrcadTemplate(resourcesDir)
+  verifyPackagedOrcadTemplate(resourcesDir, verifyTargets?.length ? verifyTargets : undefined)
   return removedBytes
 }
 

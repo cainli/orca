@@ -201,6 +201,7 @@ export type ConnectorRpcResults = {
   'bots.telegram.state': BotSlackResult<ConnectorTelegramState>
   'bots.wecom.connect': BotSlackResult<ConnectorWecomConnectResult>
   'bots.wecom.disconnect': BotSlackResult<undefined>
+  'bots.wecom.reconnect': BotSlackResult<{ reconnected: boolean }>
   'bots.wecom.exportDiagnostics': BotSlackResult<ConnectorWecomDiagnosticsResult>
   'bots.wecom.state': BotSlackResult<ConnectorWecomState>
   'connector.leaveThread': { ok: true; already?: true }
