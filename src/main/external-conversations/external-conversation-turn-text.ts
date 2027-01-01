@@ -107,7 +107,12 @@ export class ConversationTurnText {
       .catch(() => null)
       .then((text) => {
         this.pending.delete(paneKey)
-        if (this.deps.toldTurn(paneKey) !== turnId || !text) {
+        const stillRunning = this.deps.toldTurn(paneKey)
+        if (stillRunning !== turnId) {
+          return
+        }
+        if (!text) {
+          console.warn(`[connector-turn-text] prose unavailable pane=${paneKey} turn=${turnId}`)
           return
         }
         const last = this.told.get(paneKey)
@@ -132,6 +137,9 @@ export class ConversationTurnText {
         this.told.set(paneKey, { turnId, text, at: now })
         const linked = this.deps.linkedFor(paneKey)
         if (linked) {
+          console.warn(
+            `[connector-turn-text] delta pane=${paneKey} turn=${turnId} len=${text.length}`
+          )
           this.deps.emit({
             kind: 'turn-text-delta',
             conversation: { source: linked.link.source, externalId: linked.link.externalId },

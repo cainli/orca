@@ -186,7 +186,13 @@ export function installExternalConversations(
       onAgentPaneChange: (listener) => runtime.parts.agents.agentTransitions.subscribe(listener),
       subscribeSessionJournal: (sessionId, observer) => {
         const host = getStructuredAgentSessionHost()
-        return host?.observeJournalPublications(sessionId, observer) ?? (() => {})
+        if (!host) {
+          console.warn(
+            `[connector-turn-text] subscribe skipped: no structured host, session=${sessionId}`
+          )
+          return () => {}
+        }
+        return host.observeJournalPublications(sessionId, observer)
       },
       readTurnProse: async (sessionId) => {
         const reads = await getStructuredAgentSessionHost()?.journalReads(sessionId)
